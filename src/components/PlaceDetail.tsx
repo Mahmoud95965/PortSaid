@@ -71,6 +71,11 @@ const PLACE_HERO_PHOTOS: Record<string, string> = {
   '20000000-0000-0000-0000-000000000253': '/assets/port-said/hero-01.webp',
   // متحف النصر للفن الحديث
   '20000000-0000-0000-0000-000000000256': '/assets/port-said/gallery/martyrs-square.webp',
+  // بلايستيشن +90 (التعاونيات، حي الزهور) — صورة واجهة المحل الحقيقية
+  // اللي بعتها محمود 29 Nov 2026 (مقصوصة 16:10 على يافطة +90).
+  // الصورة مستضافة في Supabase Storage (site-images) لأن أداة النشر
+  // بتقبل ملفات نصية بس — مش ملف في الريبو.
+  '30000000-0000-0000-0000-000000000199': 'https://txnmrfhctdbmgpipqiay.supabase.co/storage/v1/object/public/site-images/plus90-storefront.jpg',
 };
 
 function getPlaceHeroPhoto(place: Place): string {
