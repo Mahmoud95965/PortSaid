@@ -21,6 +21,7 @@ import { SportsView } from '@/components/SportsView';
 import { ExploreView } from '@/components/ExploreView';
 import { MapView } from '@/components/MapView';
 import { FeedbackView } from '@/components/FeedbackView';
+import { OffersView } from '@/components/OffersView';
 import { PartnerView } from '@/components/PartnerView';
 import { AccountView } from '@/components/AccountView';
 import { AssistantChat } from '@/components/AssistantChat';
@@ -41,6 +42,7 @@ import {
   MapPin,
   Bus,
   ArrowLeft,
+  Percent,
 } from 'lucide-react';
 
 const pageVariants: Variants = {
@@ -426,6 +428,30 @@ export default function HomePage() {
                     <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1.5 transition-transform" />
                   </div>
                 </button>
+
+                {/* 5. Offers & Discounts */}
+                <button
+                  onClick={() => handleNavigate('offers')}
+                  type="button"
+                  className="group relative overflow-hidden rounded-3xl p-5 text-right bg-gradient-to-br from-[#3d2a06] via-[#5a3d08] to-[#7a5205] text-white shadow-xl shadow-amber-950/20 border border-amber-500/30 flex flex-col justify-between gap-4 transition-transform active:scale-[0.98] touch-manipulation"
+                >
+                  <div className="relative z-10 space-y-2">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/40 text-[10px] font-black text-amber-200">
+                      <Percent className="w-3 h-3 text-amber-300" />
+                      <span>خصومات حقيقية</span>
+                    </span>
+                    <h4 className="font-black text-base sm:text-lg leading-tight text-white group-hover:text-amber-200 transition-colors">
+                      العروض والخصومات
+                    </h4>
+                    <p className="text-xs text-white/80 font-medium leading-relaxed line-clamp-2">
+                      عروض وخصومات المحلات المتفق عليها — زي عرض الفلسطيني، أول زيارة 20%.
+                    </p>
+                  </div>
+                  <div className="relative z-10 flex items-center justify-between text-xs font-black text-amber-200 pt-1 border-t border-white/10">
+                    <span>شوف كل العروض</span>
+                    <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1.5 transition-transform" />
+                  </div>
+                </button>
               </div>
 
               {/* Community Feedback Strip */}
@@ -549,6 +575,15 @@ export default function HomePage() {
           {currentView === 'feedback' && (
             <motion.div key="feedback-view" variants={pageVariants} initial="initial" animate="animate" exit="exit">
               <FeedbackView onBack={() => handleNavigate('home')} />
+            </motion.div>
+          )}
+
+          {currentView === 'offers' && (
+            <motion.div key="offers-view" variants={pageVariants} initial="initial" animate="animate" exit="exit">
+              <OffersView
+                onBack={() => handleNavigate('home')}
+                onSelectPlace={(id) => handleNavigate('place', id)}
+              />
             </motion.div>
           )}
 
