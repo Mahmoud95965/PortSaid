@@ -1,0 +1,50 @@
+import { NextResponse } from 'next/server';
+import { getSupabaseServer } from '@/lib/supabase/server';
+
+export const runtime = 'nodejs';
+
+/**
+ * GET /api/offers — public list of active merchant offers.
+ *
+ * Shows ONLY real, agreed offers (rows in the offers table with
+ * is_active=true) — not the generic 10% the 186 imported places all
+ * carry in discount_percent. No auth: the data is public by design
+ * (offer text the merchant agreed to show). Missing table or any read
+ * failure returns an empty list, not a crash.
+ *
+ * Response: { ok: true, offers: [{ id, merchant_name, title_ar,
+ * discount_percent, tiers, place_id, created_at }] } — newest first.
+ * Tier shape: { label, discount, free_hour, requires_photo }.
+ */
+export async function GET() {
+  const empty = { ok: true, offers: [] };
+  try {
+    const supabase = getSupabaseServer();
+    if (!supabase) return NextResponse.json(empty);
+
+    const { data, error } = await supabase
+      .from('offers')
+      .select('id, merchant_name, title_ar, discount_percent, tiers, place_id, created_at')
+      .eq('is_active', true)
+      .order('created_at', { ascending: false })
+      .limit(100);
+
+    if (error || !Array.isArray(data)) return NextResponse.json(empty);
+
+    return NextResponse.json({
+      ok: true,
+      offers: data.map((o: any) => ({
+        id: o.id,
+        merchant_name: o.merchant_name ?? '',
+        title_ar: o.title_ar ?? '',
+        discount_percent: Number(o.discount_percent) || 0,
+        tiers: Array.isArray(o.tiers) ? o.tiers : [],
+        place_id: o.place_id ?? null,
+        created_at: o.created_at ?? null,
+      })),
+    });
+  } catch (err) {
+    console.error('Error in GET /api/offers:', err);
+    return NextResponse.json(empty);
+  }
+}
