@@ -30,6 +30,13 @@ import confetti from 'canvas-confetti';
 interface PlaceDetailProps {
   place: Place;
   onBack: () => void;
+  onViewOffer?: (offerId: string) => void;
+}
+
+interface PlaceOffer {
+  id: string;
+  title_ar: string;
+  discount_percent: number;
 }
 
 const FAVORITES_KEY = 'portsaid_favorite_places';
@@ -85,7 +92,29 @@ function getPlaceHeroPhoto(place: Place): string {
   return '/assets/port-said/hero-01.webp';
 }
 
-export const PlaceDetail: React.FC<PlaceDetailProps> = ({ place, onBack }) => {
+export const PlaceDetail: React.FC<PlaceDetailProps> = ({ place, onBack, onViewOffer }) => {
+  // عروض المكان — بتتقرأ من الخادم (العروض مش متاحة للقراءة المباشرة
+  // من المتصفح). بتظهر في صفحة المحل: عليه عرض ولا لأ.
+  const [placeOffers, setPlaceOffers] = useState<PlaceOffer[]>([]);
+  const [offersLoaded, setOffersLoaded] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPlaceOffers([]);
+    setOffersLoaded(false);
+    fetch(`/api/offers/by-place?place_id=${encodeURIComponent(place.id)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.offers)) setPlaceOffers(data.offers);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setOffersLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [place.id]);
   const { user } = useAuth();
 
   const [isFavorite, setIsFavorite] = useState(false);
@@ -405,6 +434,34 @@ export const PlaceDetail: React.FC<PlaceDetailProps> = ({ place, onBack }) => {
             {place.ds}
           </p>
         )}
+
+        {/* Offer badge — هل المكان ده عليه عرض ولا لأ */}
+        {offersLoaded && placeOffers.length > 0 ? (
+          <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/50 p-4 flex items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Tag className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="font-black text-sm text-amber-900 dark:text-amber-200">
+                  عليه عرض خصم حتى {Math.max(...placeOffers.map((o) => o.discount_percent))}%
+                </p>
+                <p className="text-xs text-amber-800/80 dark:text-amber-300/80 font-medium mt-0.5 truncate">
+                  {placeOffers[0].title_ar}
+                </p>
+              </div>
+            </div>
+            {onViewOffer && (
+              <button
+                type="button"
+                onClick={() => onViewOffer(placeOffers[0].id)}
+                className="shrink-0 px-4 py-2 rounded-2xl bg-amber-500 hover:bg-amber-400 text-white text-xs font-black shadow-sm active:scale-[0.98] transition"
+              >
+                شوف العرض
+              </button>
+            )}
+          </div>
+        ) : offersLoaded ? (
+          <p className="text-xs font-bold text-slate-400 dark:text-slate-500">مفيش عروض حالياً على المكان ده.</p>
+        ) : null}
 
         {/* Detailed Info Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100 dark:border-[#152332]">

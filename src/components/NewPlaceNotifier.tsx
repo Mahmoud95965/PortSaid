@@ -109,13 +109,16 @@ export function NewPlaceNotifier() {
         <motion.button
           key={first.id}
           type="button"
-          onClick={() => setToastItems(null)}
+          onClick={() => {
+            setToastItems(null);
+            window.dispatchEvent(new CustomEvent('ps:open-place', { detail: first.id }));
+          }}
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 24 }}
           transition={{ duration: 0.3 }}
           className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:right-4 sm:max-w-sm z-[70] flex items-center gap-3 rounded-2xl bg-ocean-900 dark:bg-surface-2 text-white dark:text-ink border border-white/20 dark:border-line shadow-2xl px-4 py-3 text-right"
-          aria-label="إشعار مكان جديد"
+          aria-label="إشعار مكان جديد — دوس عشان تشوف المكان"
         >
           <span className="w-9 h-9 shrink-0 rounded-xl bg-sand-400 text-ocean-950 grid place-items-center">
             <Bell className="w-4 h-4" />
