@@ -6,45 +6,35 @@ import { checkRateLimit, getClientIp } from '@/lib/auth/rateLimit';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371000;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  return 2 * R * Math.asin(Math.sqrt(a));
-}
-
 /**
  * POST /api/offers/claim — record a visit claimed by scanning the
  * merchant's QR code from inside the place.
  *
- * Body: { offer_id, device_id, customer_name, latitude?, longitude? }
+ * Body: { offer_id, device_id, customer_name }
  *
  * Privacy first: the customer needs NO account and sends NO personal
  * data beyond the name they type themselves at claim time — the name
  * is what the merchant sees (only the name) to verify the person in
  * the shop; the admin sees the full claim record. No phone, no email,
- * no location is ever stored. The only identifier for counting 1st /
- * 2nd / 3rd visits is a random device id generated on the customer's
- * own phone (localStorage) — the server stores only its SHA-256 hash,
- * never the raw id. The merchant never sees this table — only
- * aggregate counts and claimant names in the partners portal.
+ * no location is ever sent or stored. The only identifier for counting
+ * 1st / 2nd / 3rd visits is a random device id generated on the
+ * customer's own phone (localStorage) — the server stores only its
+ * SHA-256 hash, never the raw id. The merchant never sees this table
+ * — only aggregate counts and claimant names in the partners portal.
+ *
+ * Proof of presence: the QR code itself — it's printed and placed
+ * physically inside the shop, so only someone there can scan it.
+ * No GPS/location check is done (removed 29 Nov 2026 at Mahmoud's
+ * request): the app never asks for the customer's location.
  *
  * Guards:
  * - Offer must exist and be active.
  * - 20 claims / 10 min per IP (rate limit, in-memory like the planner).
  * - Same device claiming the same offer twice within 10 minutes
  *   returns the earlier claim instead of consuming the next tier.
- * - When the offer is linked to a place, the customer must send their
- *   location and be inside the place's check-in radius — otherwise
- *   the QR photo alone is not enough to claim from outside the shop.
- *   Offers without a linked place (e.g. الفلسطيني) skip this check.
  * - The tier is picked from the visit count, capped at the last tier
- *   that does NOT require a photo+comment (that tier is earned by
- *   uploading a photo and a comment on the place page, not by scan).
+ *   that does NOT require a comment (that tier is earned by writing
+ *   a comment about the shop on its page, not by scan).
  */
 export async function POST(req: Request) {
   try {
@@ -61,8 +51,6 @@ export async function POST(req: Request) {
     const offer_id = typeof body?.offer_id === 'string' ? body.offer_id.trim() : '';
     const device_id = typeof body?.device_id === 'string' ? body.device_id.trim() : '';
     const customer_name = typeof body?.customer_name === 'string' ? body.customer_name.trim().slice(0, 100) : '';
-    const latitude = typeof body?.latitude === 'number' ? body.latitude : null;
-    const longitude = typeof body?.longitude === 'number' ? body.longitude : null;
 
     if (!offer_id) {
       return NextResponse.json({ ok: false, message: 'معرّف العرض مطلوب.' }, { status: 400 });
@@ -96,36 +84,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, message: 'العرض ده مفيهوش شرائح.' }, { status: 400 });
     }
 
-    // Location guard for place-linked offers.
-    if (offer.place_id) {
-      const placeRes = await supabase
-        .from('places')
-        .select('latitude, longitude, checkin_radius_m')
-        .eq('id', offer.place_id)
-        .maybeSingle();
-      if (!placeRes.error && placeRes.data) {
-        const p = placeRes.data;
-        if (latitude === null || longitude === null) {
-          return NextResponse.json(
-            { ok: false, message: 'فعّل الموقع عشان نتأكد إنك داخل المحل.' },
-            { status: 400 }
-          );
-        }
-        const radius = Number(p.checkin_radius_m) || 150;
-        const dist = distanceMeters(latitude, longitude, Number(p.latitude), Number(p.longitude));
-        if (dist > radius) {
-          return NextResponse.json(
-            { ok: false, message: 'لازم تكون داخل المحل عشان تحصل على العرض.' },
-            { status: 403 }
-          );
-        }
-      }
-    }
-
     const device_hash = createHash('sha256').update(device_id).digest('hex');
 
     // Daily rule (per-offer): if this offer has a cooldown (e.g. 24h
-    // for الفلسطيني), a device that claimed within the window is told
+    // for +90), a device that claimed within the window is told
     // it already got the offer — and exactly when it can claim again.
     const cooldownHours = Number(offer.claim_cooldown_hours) || 0;
     if (cooldownHours > 0) {

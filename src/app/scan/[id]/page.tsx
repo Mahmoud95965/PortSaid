@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { QrCode, Percent, Clock, Camera, Check, AlertTriangle, MapPin, ArrowLeft } from 'lucide-react';
+import { QrCode, Percent, Clock, Camera, Check, AlertTriangle, ArrowLeft } from 'lucide-react';
 import { formatCooldownArabic, formatNextClaimArabic } from '@/lib/offers';
 
 interface OfferTier {
@@ -88,22 +88,6 @@ export default function ScanOfferPage() {
     setPhase('claiming');
     setMessage('جارٍ تسجيل زيارتك…');
 
-    let latitude: number | null = null;
-    let longitude: number | null = null;
-    if (offer.place_id) {
-      try {
-        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000 });
-        });
-        latitude = pos.coords.latitude;
-        longitude = pos.coords.longitude;
-      } catch {
-        setPhase('error');
-        setMessage('فعّل الموقع من المتصفح عشان نتأكد إنك داخل المحل.');
-        return;
-      }
-    }
-
     try {
       const res = await fetch('/api/offers/claim', {
         method: 'POST',
@@ -112,7 +96,6 @@ export default function ScanOfferPage() {
           offer_id: offer.id,
           device_id: getDeviceId(),
           customer_name: cleanName,
-          ...(latitude !== null ? { latitude, longitude } : {}),
         }),
       });
       const data = await res.json();
@@ -230,12 +213,6 @@ export default function ScanOfferPage() {
                     <QrCode className="w-5 h-5" />
                     <span>سجّل زيارتي واحصل على العرض</span>
                   </button>
-                  {offer.place_id && (
-                    <p className="text-[11px] text-ocean-700/60 dark:text-white/50 font-medium flex items-center gap-1 justify-center">
-                      <MapPin className="w-3.5 h-3.5" />
-                      <span>لازم تكون داخل المحل — هنطلب موقعك للتأكيد بس، ومش بنحفظه.</span>
-                    </p>
-                  )}
                 </div>
               )}
 
@@ -278,7 +255,7 @@ export default function ScanOfferPage() {
                   </p>
                   {claim.photo_tier && (
                     <p className="text-[11px] text-violet-700 dark:text-violet-300 font-bold">
-                      عايز خصم {claim.photo_tier.discount}%{claim.photo_tier.free_hour ? ' + ساعة مجانية' : ''}؟ صوّر المحل وارفع الصورة على الموقع واكتب كومنت عنه.
+                      عايز خصم {claim.photo_tier.discount}%{claim.photo_tier.free_hour ? ' + ساعة مجانية' : ''}؟ اكتب كومنت عن المحل في صفحة المحل.
                     </p>
                   )}
                 </div>
