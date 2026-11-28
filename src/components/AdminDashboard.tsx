@@ -15,6 +15,7 @@ import {
   BarChart3,
   Percent,
   QrCode,
+  Store,
   Video,
   Lock,
   Plus,
@@ -339,6 +340,135 @@ export const AdminDashboard: React.FC = () => {
       alert('تعذر توليد كود QR.');
     } finally {
       setLoadingQrId(null);
+    }
+  };
+
+  // ===== التجار (بوابة partners) — الحسابات بيعملها المسؤول بس =====
+  const [merchants, setMerchants] = useState<any[]>([]);
+  const [merchantsLoading, setMerchantsLoading] = useState(false);
+  const [showMerchantForm, setShowMerchantForm] = useState(false);
+  const [editingMerchant, setEditingMerchant] = useState<any | null>(null);
+  const [merchantForm, setMerchantForm] = useState<{ name: string; email: string; password: string; offer_ids: string[] }>({
+    name: '',
+    email: '',
+    password: '',
+    offer_ids: [],
+  });
+  const [savingMerchant, setSavingMerchant] = useState(false);
+  const [updatingMerchantId, setUpdatingMerchantId] = useState<string | null>(null);
+
+  const fetchMerchants = async () => {
+    setMerchantsLoading(true);
+    try {
+      const res = await fetch('/api/admin/merchants');
+      const data = await res.json();
+      if (res.ok && data.ok) setMerchants(data.merchants || []);
+    } catch (err) {
+      console.error('Error loading merchants:', err);
+    } finally {
+      setMerchantsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'merchants') {
+      fetchMerchants();
+      if (offersList.length === 0) fetchOffers();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
+  const openNewMerchantForm = () => {
+    setEditingMerchant(null);
+    setMerchantForm({ name: '', email: '', password: '', offer_ids: [] });
+    setShowMerchantForm(true);
+  };
+
+  const openEditMerchantForm = (m: any) => {
+    setEditingMerchant(m);
+    setMerchantForm({
+      name: m.name || '',
+      email: m.email || '',
+      password: '',
+      offer_ids: (m.offers || []).map((o: any) => o.id),
+    });
+    setShowMerchantForm(true);
+  };
+
+  const handleSaveMerchant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!merchantForm.name.trim() || !merchantForm.email.trim()) {
+      alert('الاسم والإيميل مطلوبين.');
+      return;
+    }
+    if (!editingMerchant && !merchantForm.password) {
+      alert('كلمة السر مطلوبة لحساب جديد — انت اللي بتعيّنها للتاجر.');
+      return;
+    }
+    setSavingMerchant(true);
+    try {
+      const res = await fetch('/api/admin/merchants', {
+        method: editingMerchant ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(editingMerchant ? { id: editingMerchant.id } : {}),
+          name: merchantForm.name.trim(),
+          email: merchantForm.email.trim(),
+          ...(merchantForm.password ? { password: merchantForm.password } : {}),
+          offer_ids: merchantForm.offer_ids,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setShowMerchantForm(false);
+        setEditingMerchant(null);
+        setMerchantForm({ name: '', email: '', password: '', offer_ids: [] });
+        fetchMerchants();
+      } else {
+        alert(data.message || 'تعذر حفظ التاجر.');
+      }
+    } catch (err) {
+      console.error('Error saving merchant:', err);
+      alert('تعذر حفظ التاجر.');
+    } finally {
+      setSavingMerchant(false);
+    }
+  };
+
+  const handleToggleMerchantStatus = async (m: any) => {
+    const next = m.status === 'active' ? 'suspended' : 'active';
+    if (next === 'suspended' && !window.confirm(`متأكد إنك عايز توقف حساب "${m.name}"؟ جلساته هتتقفل فوراً.`)) return;
+    try {
+      setUpdatingMerchantId(m.id);
+      const res = await fetch('/api/admin/merchants', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: m.id, status: next }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) fetchMerchants();
+      else alert(data.message || 'تعذر تغيير حالة التاجر.');
+    } catch (err) {
+      console.error('Error toggling merchant status:', err);
+      alert('تعذر تغيير حالة التاجر.');
+    } finally {
+      setUpdatingMerchantId(null);
+    }
+  };
+
+  const handleDeleteMerchant = async (m: any) => {
+    if (!window.confirm(`متأكد إنك عايز تحذف حساب "${m.name}" نهائياً؟`)) return;
+    try {
+      setUpdatingMerchantId(m.id);
+      const res = await fetch(`/api/admin/merchants?id=${encodeURIComponent(m.id)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (res.ok && data.ok) fetchMerchants();
+      else alert(data.message || 'تعذر حذف التاجر.');
+    } catch (err) {
+      console.error('Error deleting merchant:', err);
+      alert('تعذر حذف التاجر.');
+    } finally {
+      setUpdatingMerchantId(null);
     }
   };
 
@@ -721,6 +851,18 @@ export const AdminDashboard: React.FC = () => {
           >
             <Percent className="w-4 h-4" />
             <span>العروض والخصومات</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('merchants')}
+            className={`px-4 py-2.5 rounded-2xl font-bold text-sm whitespace-nowrap transition flex items-center gap-2 border ${
+              activeTab === 'merchants'
+                ? 'bg-gradient-to-r from-ocean-800 to-teal2-700 text-white border-transparent shadow-md'
+                : 'bg-white dark:bg-[#0c1622] text-ocean-900 dark:text-white border-sand-200 dark:border-[#1d2d3e] hover:border-teal2-500'
+            }`}
+          >
+            <Store className="w-4 h-4" />
+            <span>التجار</span>
           </button>
 
           {isOwner && (
@@ -1898,6 +2040,191 @@ export const AdminDashboard: React.FC = () => {
                     إغلاق
                   </button>
                 </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab Content: Merchants (Partners Portal) */}
+        {activeTab === 'merchants' && (
+          <div className="space-y-4 pop-in">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-black flex items-center gap-2">
+                  <Store className="w-5 h-5 text-amber-500" />
+                  <span>التجار — بوابة partners</span>
+                </h3>
+                <p className="text-xs text-ocean-700/70 dark:text-white/60 font-medium mt-1">
+                  حسابات التجار بيعملها المسؤول بس — الإيميل وكلمة السر بتتعيّن هنا، والتاجر بيدخل بيها من partners.port-said-hub.site وبيشوف عروضه هو بس.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openNewMerchantForm}
+                className="px-4 py-2.5 rounded-2xl bg-teal2-600 hover:bg-teal2-500 text-white text-sm font-bold flex items-center gap-1 shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>إضافة تاجر</span>
+              </button>
+            </div>
+
+            {showMerchantForm && (
+              <form
+                onSubmit={handleSaveMerchant}
+                className="rounded-3xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] p-4 sm:p-5 space-y-4"
+              >
+                <h4 className="font-black text-base">{editingMerchant ? `تعديل: ${editingMerchant.name}` : 'تاجر جديد'}</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold mb-1">اسم التاجر *</label>
+                    <input
+                      type="text"
+                      value={merchantForm.name}
+                      onChange={(e) => setMerchantForm({ ...merchantForm, name: e.target.value })}
+                      placeholder="مثال: الفلسطيني"
+                      className="ps-input"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold mb-1">الإيميل *</label>
+                    <input
+                      type="email"
+                      value={merchantForm.email}
+                      onChange={(e) => setMerchantForm({ ...merchantForm, email: e.target.value })}
+                      placeholder="name@example.com"
+                      dir="ltr"
+                      className="ps-input text-left"
+                      required
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">
+                    كلمة السر {editingMerchant ? '(سيبها فاضية لو مش عايز تغيّرها — تغييرها بيقفل جلسات التاجر فوراً)' : '* (انت اللي بتعيّنها للتاجر)'}
+                  </label>
+                  <input
+                    type="password"
+                    value={merchantForm.password}
+                    onChange={(e) => setMerchantForm({ ...merchantForm, password: e.target.value })}
+                    placeholder="12 حرف على الأقل — حروف كبيرة وصغيرة وأرقام ورموز"
+                    className="ps-input"
+                    required={!editingMerchant}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">العروض اللي التاجر ده يشوفها</label>
+                  {offersList.length === 0 ? (
+                    <p className="text-xs font-bold text-ocean-700/60 dark:text-white/50">لسه مفيش عروض — ضيف عروض من تبويب العروض والخصومات الأول.</p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {offersList.map((o: any) => (
+                        <label key={o.id} className="flex items-center gap-2 text-sm font-bold cursor-pointer rounded-2xl border border-sand-200 dark:border-[#1d2d3e] px-3 py-2">
+                          <input
+                            type="checkbox"
+                            checked={merchantForm.offer_ids.includes(o.id)}
+                            onChange={(e) =>
+                              setMerchantForm({
+                                ...merchantForm,
+                                offer_ids: e.target.checked
+                                  ? [...merchantForm.offer_ids, o.id]
+                                  : merchantForm.offer_ids.filter((id) => id !== o.id),
+                              })
+                            }
+                            className="w-4 h-4 accent-teal-600"
+                          />
+                          <span>{o.merchant_name} — {o.title_ar}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingMerchant}
+                    className="px-5 py-2.5 rounded-2xl bg-teal2-600 hover:bg-teal2-500 text-white font-bold text-sm disabled:opacity-50"
+                  >
+                    {savingMerchant ? 'جارٍ الحفظ…' : editingMerchant ? 'حفظ التعديلات' : 'إنشاء الحساب'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMerchantForm(false);
+                      setEditingMerchant(null);
+                    }}
+                    className="px-5 py-2.5 rounded-2xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] font-bold text-sm"
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {merchantsLoading ? (
+              <p className="text-sm font-bold text-ocean-700/70 dark:text-white/60">جارٍ تحميل التجار…</p>
+            ) : merchants.length === 0 ? (
+              <div className="rounded-3xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] p-6 text-center">
+                <p className="font-black">لسه مفيش تجار</p>
+                <p className="text-xs text-ocean-700/70 dark:text-white/60 font-medium mt-1">اضغط "إضافة تاجر" وعيّن الإيميل وكلمة السر واربط العروض.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {merchants.map((m: any) => (
+                  <div key={m.id} className="rounded-3xl bg-white dark:bg-[#0f1a28] border border-sand-200 dark:border-[#1d2d3e] shadow-sm p-4 sm:p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h4 className="font-black text-base">{m.name}</h4>
+                        <p className="text-xs text-ocean-700/70 dark:text-white/60 font-medium mt-0.5" dir="ltr">{m.email}</p>
+                        <div className="flex flex-wrap gap-1.5 mt-2">
+                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-black ${m.status === 'active' ? 'bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300' : 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300'}`}>
+                            {m.status === 'active' ? 'نشط' : 'موقوف'}
+                          </span>
+                          {(m.offers || []).length > 0 ? (
+                            (m.offers || []).map((o: any) => (
+                              <span key={o.id} className="inline-flex items-center rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[11px] font-black">
+                                {o.merchant_name} — {o.title_ar}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-[11px] font-bold text-ocean-700/50 dark:text-white/40">من غير عروض مربوطة</span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditMerchantForm(m)}
+                          className="p-2 rounded-xl text-ocean-700 dark:text-white/70 hover:bg-sand-100 dark:hover:bg-[#1d2d3e]"
+                          title="تعديل"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={updatingMerchantId === m.id}
+                          onClick={() => handleToggleMerchantStatus(m)}
+                          className="p-2 rounded-xl text-ocean-700 dark:text-white/70 hover:bg-sand-100 dark:hover:bg-[#1d2d3e] disabled:opacity-50"
+                          title={m.status === 'active' ? 'إيقاف الحساب' : 'تفعيل الحساب'}
+                        >
+                          {m.status === 'active' ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={updatingMerchantId === m.id}
+                          onClick={() => handleDeleteMerchant(m)}
+                          className="p-2 rounded-xl text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 disabled:opacity-50"
+                          title="حذف"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-2">
+                      أُضيف {m.created_at ? m.created_at.slice(0, 10) : '—'} — بيدخل من partners.port-said-hub.site بالإيميل وكلمة السر اللي عيّنتها.
+                    </p>
+                  </div>
+                ))}
               </div>
             )}
           </div>
