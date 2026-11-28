@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
-import { Store, Percent, Clock, Camera, QrCode, LogOut, X } from 'lucide-react';
+import { Store, Percent, Clock, QrCode, LogOut, Users, ListOrdered } from 'lucide-react';
 import { offerScanUrl } from '@/lib/offers';
 import { formatCooldownArabic } from '@/lib/offers';
 
@@ -39,6 +39,10 @@ interface PartnerOffer {
  * عدد المطالبات الكلي، العدد لكل شريحة، وأسماء العملاء اللي طالبوا
  * (الاسم بس — من غير أي بيانات تانية عن العميل).
  * الـ QR لكل عرض هو هو اللي في صفحة المسؤول (نفس الرابط الثابت).
+ *
+ * التخطيط: شريط ملخص فوق، وبعدين كل عرض في بطاقة مقسّمة لأقسام
+ * واضحة (معلومات العرض / الشرائح / أحدث المطالبات / كود QR) —
+ * كل قسم ليه عنوان وحد فاصل، بدل ما كل البيانات تبقى متلاصقة.
  */
 export default function PartnersDashboardPage() {
   const router = useRouter();
@@ -83,9 +87,13 @@ export default function PartnersDashboardPage() {
     }
   };
 
+  const totalClaims = offers.reduce((sum, o) => sum + (o.stats?.total || 0), 0);
+  const activeOffers = offers.filter((o) => o.is_active).length;
+
   return (
     <div dir="rtl" className="min-h-screen bg-[#f6f1e7] dark:bg-[#0a141f] text-ocean-900 dark:text-white">
-      <div className="max-w-3xl mx-auto p-4 sm:p-6 space-y-4">
+      <div className="max-w-3xl mx-auto p-4 sm:p-6 space-y-6">
+        {/* الهيدر: هوية التاجر + خروج */}
         <header className="rounded-3xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] shadow-sm p-4 sm:p-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <span className="shrink-0 w-11 h-11 rounded-2xl bg-amber-100 dark:bg-amber-950/60 grid place-items-center">
@@ -121,90 +129,182 @@ export default function PartnersDashboardPage() {
             </p>
           </div>
         ) : (
-          offers.map((offer) => (
-            <article
-              key={offer.id}
-              className="rounded-3xl bg-white dark:bg-[#0f1a28] border border-sand-200 dark:border-[#1d2d3e] shadow-sm overflow-hidden"
-            >
-              <div className="p-4 sm:p-5 space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="font-black text-base sm:text-lg leading-tight">{offer.merchant_name}</h2>
-                    <p className="text-xs sm:text-sm text-ocean-700/80 dark:text-white/60 font-medium mt-0.5">
-                      {offer.title_ar}
-                    </p>
-                    {offer.description_ar && (
-                      <p className="text-xs sm:text-sm text-ocean-700/70 dark:text-white/60 leading-relaxed mt-1.5">
-                        {offer.description_ar}
-                      </p>
-                    )}
-                  </div>
-                  <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-3 py-1 text-xs font-black">
-                    <Percent className="w-3.5 h-3.5" />
-                    <span>حتى {offer.discount_percent}%</span>
-                  </span>
-                </div>
-
-                {offer.claim_cooldown_hours > 0 && (
-                  <p className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] px-2.5 py-1 text-[11px] font-black text-ocean-700 dark:text-white/80">
-                    <Clock className="w-3 h-3" />
-                    <span>العميل يقدر يحصل على العرض {formatCooldownArabic(offer.claim_cooldown_hours)}</span>
-                  </p>
-                )}
-
-                <div className="rounded-2xl bg-sand-50 dark:bg-[#152335] px-3 py-2.5 space-y-2">
-                  <p className="text-xs sm:text-sm font-black">
-                    إجمالي المطالبات: {offer.stats.total}
-                  </p>
-                  {offer.tiers.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {offer.tiers.map((tier, i) => {
-                        const count = offer.stats.byTier.find((b) => b.tier_index === i)?.count || 0;
-                        return (
-                          <span
-                            key={i}
-                            className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] px-2 py-0.5 text-[11px] font-black"
-                          >
-                            <span>شريحة {i + 1}: خصم {tier.discount}%{tier.free_hour ? ' + ساعة' : ''}</span>
-                            <span className="text-teal2-700 dark:text-teal2-300">× {count}</span>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {offer.stats.recent.length > 0 && (
-                    <div>
-                      <p className="text-[11px] font-black text-ocean-700/60 dark:text-white/50 mb-1">أحدث العملاء اللي طالبوا بالعرض (الاسم بس):</p>
-                      <ul className="space-y-1">
-                        {offer.stats.recent.map((c, i) => (
-                          <li key={i} className="flex flex-wrap items-center gap-x-2 text-xs font-bold">
-                            <span>{c.customer_name || '—'}</span>
-                            <span className="text-ocean-700/60 dark:text-white/50">زيارة رقم {c.visit_number}</span>
-                            <span className="text-teal2-700 dark:text-teal2-300">
-                              خصم {c.discount_applied}%{c.free_hour ? ' + ساعة' : ''}
-                            </span>
-                            <span className="text-ocean-700/50 dark:text-white/40">
-                              {c.claimed_at ? c.claimed_at.slice(0, 10) : ''}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={loadingQrId === offer.id}
-                  onClick={() => handleShowQr(offer)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-l from-amber-400 via-amber-500 to-orange-500 text-[#3d2a06] text-xs sm:text-sm font-black px-4 py-2.5 shadow-md hover:brightness-110 transition active:scale-[0.98] disabled:opacity-50"
-                >
-                  <QrCode className="w-4 h-4" />
-                  <span>عرض كود QR</span>
-                </button>
+          <>
+            {/* شريط الملخص: أرقامك في لمحة */}
+            <section className="grid grid-cols-3 gap-3" aria-label="ملخص">
+              <div className="rounded-3xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] shadow-sm px-3 py-4 text-center space-y-1">
+                <Store className="w-5 h-5 text-amber-600 dark:text-amber-400 mx-auto" />
+                <p className="font-black text-xl leading-none">{offers.length}</p>
+                <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50">عروضك</p>
               </div>
-            </article>
-          ))
+              <div className="rounded-3xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] shadow-sm px-3 py-4 text-center space-y-1">
+                <Percent className="w-5 h-5 text-teal2-600 dark:text-teal2-400 mx-auto" />
+                <p className="font-black text-xl leading-none">{activeOffers}</p>
+                <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50">عروض نشطة</p>
+              </div>
+              <div className="rounded-3xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] shadow-sm px-3 py-4 text-center space-y-1">
+                <Users className="w-5 h-5 text-blue-600 dark:text-blue-400 mx-auto" />
+                <p className="font-black text-xl leading-none">{totalClaims}</p>
+                <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50">إجمالي المطالبات</p>
+              </div>
+            </section>
+
+            {/* العروض */}
+            <section className="space-y-6" aria-label="العروض">
+              <h2 className="font-black text-base sm:text-lg px-1">عروضك</h2>
+
+              {offers.map((offer) => {
+                const lastClaim = offer.stats.recent[0];
+                return (
+                  <article
+                    key={offer.id}
+                    className="rounded-3xl bg-white dark:bg-[#0f1a28] border border-sand-200 dark:border-[#1d2d3e] shadow-sm overflow-hidden"
+                  >
+                    {/* 1) معلومات العرض */}
+                    <div className="p-5 sm:p-6 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h3 className="font-black text-base sm:text-lg leading-tight">{offer.merchant_name}</h3>
+                            <span
+                              className={`shrink-0 w-2.5 h-2.5 rounded-full ${offer.is_active ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                              title={offer.is_active ? 'نشط' : 'متوقف'}
+                            />
+                          </div>
+                          <p className="text-xs sm:text-sm text-ocean-700/80 dark:text-white/60 font-medium mt-1">
+                            {offer.title_ar}
+                          </p>
+                        </div>
+                        <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-3 py-1.5 text-xs font-black">
+                          <Percent className="w-3.5 h-3.5" />
+                          <span>حتى {offer.discount_percent}%</span>
+                        </span>
+                      </div>
+
+                      {offer.description_ar && (
+                        <p className="text-xs sm:text-sm text-ocean-700/70 dark:text-white/60 leading-relaxed">
+                          {offer.description_ar}
+                        </p>
+                      )}
+
+                      {offer.claim_cooldown_hours > 0 && (
+                        <p className="inline-flex items-center gap-1.5 rounded-full bg-sand-50 dark:bg-[#152335] border border-sand-200 dark:border-[#1d2d3e] px-3 py-1.5 text-[11px] font-black text-ocean-700 dark:text-white/80">
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>العميل يقدر يحصل على العرض {formatCooldownArabic(offer.claim_cooldown_hours)}</span>
+                        </p>
+                      )}
+
+                      {/* أرقام العرض ده */}
+                      <div className="grid grid-cols-3 gap-2 pt-1">
+                        <div className="rounded-2xl bg-sand-50 dark:bg-[#152335] px-3 py-2.5 text-center">
+                          <p className="font-black text-base leading-none">{offer.stats.total}</p>
+                          <p className="text-[10px] font-bold text-ocean-700/60 dark:text-white/50 mt-1">مطالبات</p>
+                        </div>
+                        <div className="rounded-2xl bg-sand-50 dark:bg-[#152335] px-3 py-2.5 text-center">
+                          <p className="font-black text-base leading-none">{offer.tiers.length}</p>
+                          <p className="text-[10px] font-bold text-ocean-700/60 dark:text-white/50 mt-1">شرائح</p>
+                        </div>
+                        <div className="rounded-2xl bg-sand-50 dark:bg-[#152335] px-3 py-2.5 text-center">
+                          <p className="font-black text-base leading-none">
+                            {lastClaim?.claimed_at
+                              ? new Date(lastClaim.claimed_at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' })
+                              : '—'}
+                          </p>
+                          <p className="text-[10px] font-bold text-ocean-700/60 dark:text-white/50 mt-1">آخر مطالبة</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 2) شرائح العرض */}
+                    {offer.tiers.length > 0 && (
+                      <div className="px-5 sm:px-6 pb-5 sm:pb-6">
+                        <div className="border-t border-sand-200 dark:border-[#1d2d3e] pt-4">
+                          <h4 className="flex items-center gap-1.5 font-black text-sm mb-2">
+                            <ListOrdered className="w-4 h-4 text-ocean-700/60 dark:text-white/50" />
+                            شرائح العرض
+                          </h4>
+                          <ul className="divide-y divide-sand-100 dark:divide-[#1d2d3e]">
+                            {offer.tiers.map((tier, i) => {
+                              const count = offer.stats.byTier.find((b) => b.tier_index === i)?.count || 0;
+                              return (
+                                <li key={i} className="flex items-start justify-between gap-3 py-3 first:pt-1 last:pb-0">
+                                  <div className="min-w-0">
+                                    <p className="text-xs sm:text-sm font-bold leading-snug">{tier.label}</p>
+                                    <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50 mt-0.5">
+                                      خصم {tier.discount}%{tier.free_hour ? ' + ساعة مجانية' : ''}
+                                    </p>
+                                  </div>
+                                  <span className="shrink-0 rounded-full bg-teal2-50 dark:bg-teal2-950/40 text-teal2-700 dark:text-teal2-300 px-2.5 py-1 text-[11px] font-black whitespace-nowrap">
+                                    {count} {count === 1 ? 'مطالبة' : 'مطالبات'}
+                                  </span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 3) أحدث المطالبات */}
+                    <div className="px-5 sm:px-6 pb-5 sm:pb-6">
+                      <div className="border-t border-sand-200 dark:border-[#1d2d3e] pt-4">
+                        <h4 className="flex items-center gap-1.5 font-black text-sm mb-2">
+                          <Users className="w-4 h-4 text-ocean-700/60 dark:text-white/50" />
+                          أحدث المطالبات
+                          <span className="text-[11px] font-bold text-ocean-700/50 dark:text-white/40">(الاسم بس)</span>
+                        </h4>
+                        {offer.stats.recent.length === 0 ? (
+                          <p className="text-xs font-bold text-ocean-700/50 dark:text-white/40 py-2">
+                            لسه محدش طالب بالعرض ده.
+                          </p>
+                        ) : (
+                          <ul className="divide-y divide-sand-100 dark:divide-[#1d2d3e]">
+                            {offer.stats.recent.map((c, i) => (
+                              <li key={i} className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0">
+                                <div className="min-w-0">
+                                  <p className="text-xs sm:text-sm font-black truncate">{c.customer_name || '—'}</p>
+                                  <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50 mt-0.5">
+                                    زيارة رقم {c.visit_number} • خصم {c.discount_applied}%{c.free_hour ? ' + ساعة' : ''}
+                                  </p>
+                                </div>
+                                <span className="shrink-0 text-[11px] font-bold text-ocean-700/50 dark:text-white/40 whitespace-nowrap">
+                                  {c.claimed_at
+                                    ? new Date(c.claimed_at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' })
+                                    : ''}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 4) كود QR */}
+                    <div className="px-5 sm:px-6 pb-5 sm:pb-6">
+                      <div className="border-t border-sand-200 dark:border-[#1d2d3e] pt-4 space-y-2">
+                        <h4 className="flex items-center gap-1.5 font-black text-sm">
+                          <QrCode className="w-4 h-4 text-ocean-700/60 dark:text-white/50" />
+                          كود QR الخاص بالعرض
+                        </h4>
+                        <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50 leading-relaxed">
+                          اطبعه وحطّه جوه المحل — العميل بيمسحه من زر "الحصول علي العرض" والزيارة بتتسجل. الكود ده هو هو اللي في صفحة المسؤول.
+                        </p>
+                        <button
+                          type="button"
+                          disabled={loadingQrId === offer.id}
+                          onClick={() => handleShowQr(offer)}
+                          className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-amber-400 via-amber-500 to-orange-500 text-[#3d2a06] text-sm font-black px-4 py-3 shadow-md hover:brightness-110 transition active:scale-[0.98] disabled:opacity-50"
+                        >
+                          <QrCode className="w-4 h-4" />
+                          <span>{loadingQrId === offer.id ? 'جارٍ تجهيز الكود…' : 'عرض كود QR'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+          </>
         )}
 
         <p className="text-center text-[11px] text-ocean-700/50 dark:text-white/40 font-medium">
