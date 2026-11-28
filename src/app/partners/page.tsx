@@ -12,6 +12,7 @@ interface OfferStats {
   byTier: { tier_index: number; count: number }[];
   recent: {
     customer_name: string;
+    email: string;
     visit_number: number;
     tier_index: number;
     discount_applied: number;
@@ -36,21 +37,25 @@ interface PartnerOffer {
 /**
  * لوحة تحكم التاجر — بوابة partners.
  * التاجر بيشوف عروضه هو بس (اللي المسؤول ربطها بحسابه) ومطالباتها:
- * عدد المطالبات الكلي، العدد لكل شريحة، وأسماء العملاء اللي طالبوا
- * (الاسم بس — من غير أي بيانات تانية عن العميل).
- * الـ QR لكل عرض هو هو اللي في صفحة المسؤول (نفس الرابط الثابت).
+ * عدد المطالبات الكلي، العدد لكل شريحة، والعملاء اللي حصلوا على
+ * العرض (الاسم + الإيميل — Mahmoud وافق إن التاجر يشوف الإيميل
+ * عادي، 29 Nov 2026).
+ * الـ QR لكل عرض هو هو اللي في صفحة المسؤول (نفس الرابط الثابت)،
+ * وظاهر من فوق في بطاقة العرض وقابل للتنزيل.
  *
  * التخطيط: شريط ملخص فوق، وبعدين كل عرض في بطاقة مقسّمة لأقسام
- * واضحة (معلومات العرض / الشرائح / أحدث المطالبات / كود QR) —
- * كل قسم ليه عنوان وحد فاصل، بدل ما كل البيانات تبقى متلاصقة.
+ * واضحة ومفصولة: (1) كود QR ظاهر من فوق + تنزيل (2) معلومات العرض
+ * (3) شرائح العرض (4) العملاء اللي حصلوا على العرض — كل قسم ليه
+ * عنوان وحد فاصل، بدل ما كل البيانات تبقى متلاصقة.
  */
 export default function PartnersDashboardPage() {
   const router = useRouter();
   const [merchant, setMerchant] = useState<{ name: string; email: string } | null>(null);
   const [offers, setOffers] = useState<PartnerOffer[]>([]);
   const [loading, setLoading] = useState(true);
-  const [qrOffer, setQrOffer] = useState<{ id: string; merchant_name: string; url: string; dataUrl: string } | null>(null);
-  const [loadingQrId, setLoadingQrId] = useState<string | null>(null);
+  // صور QR لكل عرض — بتتولد أول ما العروض تتحمل، عشان الكود يبقى
+  // ظاهر من فوق في البطاقة من غير ما التاجر يدوس على أي زر.
+  const [qrUrls, setQrUrls] = useState<Record<string, string>>({});
 
   useEffect(() => {
     fetch('/api/partners/me')
@@ -67,24 +72,30 @@ export default function PartnersDashboardPage() {
       .finally(() => setLoading(false));
   }, [router]);
 
+  // توليد صور QR لكل العروض أول ما تتحمل.
+  useEffect(() => {
+    if (offers.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const entries = await Promise.all(
+        offers.map(async (o) => {
+          const url = offerScanUrl(o.id);
+          const dataUrl = await QRCode.toDataURL(url, { width: 512, margin: 2, errorCorrectionLevel: 'M' });
+          return [o.id, dataUrl] as const;
+        })
+      );
+      if (!cancelled) setQrUrls(Object.fromEntries(entries));
+    })().catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [offers]);
+
   const handleLogout = async () => {
     try {
       await fetch('/api/partners/logout', { method: 'POST' });
     } catch {}
     router.replace('/partners/login');
-  };
-
-  const handleShowQr = async (offer: PartnerOffer) => {
-    try {
-      setLoadingQrId(offer.id);
-      const url = offerScanUrl(offer.id);
-      const dataUrl = await QRCode.toDataURL(url, { width: 512, margin: 2, errorCorrectionLevel: 'M' });
-      setQrOffer({ id: offer.id, merchant_name: offer.merchant_name || '', url, dataUrl });
-    } catch {
-      // ignore
-    } finally {
-      setLoadingQrId(null);
-    }
   };
 
   const totalClaims = offers.reduce((sum, o) => sum + (o.stats?.total || 0), 0);
@@ -160,7 +171,45 @@ export default function PartnersDashboardPage() {
                     key={offer.id}
                     className="rounded-3xl bg-white dark:bg-[#0f1a28] border border-sand-200 dark:border-[#1d2d3e] shadow-sm overflow-hidden"
                   >
-                    {/* 1) معلومات العرض */}
+                    {/* 1) كود QR — ظاهر من فوق + قابل للتنزيل */}
+                    <div className="p-5 sm:p-6 pb-0">
+                      <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 p-4 flex items-center gap-4">
+                        {qrUrls[offer.id] ? (
+                          <img
+                            src={qrUrls[offer.id]}
+                            alt="كود QR الخاص بالعرض"
+                            className="shrink-0 w-28 h-28 sm:w-32 sm:h-32 rounded-xl bg-white border border-sand-200 dark:border-[#1d2d3e]"
+                          />
+                        ) : (
+                          <div className="shrink-0 w-28 h-28 sm:w-32 sm:h-32 rounded-xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] grid place-items-center">
+                            <p className="text-[11px] font-bold text-ocean-700/50 dark:text-white/40 text-center px-2">
+                              جارٍ تجهيز الكود…
+                            </p>
+                          </div>
+                        )}
+                        <div className="min-w-0 space-y-2">
+                          <h4 className="flex items-center gap-1.5 font-black text-sm">
+                            <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                            كود QR الخاص بالعرض
+                          </h4>
+                          <p className="text-[11px] sm:text-xs font-bold text-ocean-700/60 dark:text-white/50 leading-relaxed">
+                            اطبعه وحطّه جوه المحل — العميل بيمسحه من زر "الحصول علي العرض" والزيارة بتتسجل. الكود ده هو هو اللي في صفحة المسؤول.
+                          </p>
+                          {qrUrls[offer.id] && (
+                            <a
+                              href={qrUrls[offer.id]}
+                              download={`qr-${offer.id.slice(0, 8)}.png`}
+                              className="inline-flex items-center gap-1.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-white font-black text-xs px-4 py-2.5 shadow-sm transition active:scale-[0.98]"
+                            >
+                              <QrCode className="w-4 h-4" />
+                              <span>تنزيل كود QR</span>
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 2) معلومات العرض */}
                     <div className="p-5 sm:p-6 space-y-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -215,7 +264,7 @@ export default function PartnersDashboardPage() {
                       </div>
                     </div>
 
-                    {/* 2) شرائح العرض */}
+                    {/* 3) شرائح العرض */}
                     {offer.tiers.length > 0 && (
                       <div className="px-5 sm:px-6 pb-5 sm:pb-6">
                         <div className="border-t border-sand-200 dark:border-[#1d2d3e] pt-4">
@@ -245,13 +294,12 @@ export default function PartnersDashboardPage() {
                       </div>
                     )}
 
-                    {/* 3) أحدث المطالبات */}
+                    {/* 4) العملاء اللي حصلوا على العرض */}
                     <div className="px-5 sm:px-6 pb-5 sm:pb-6">
                       <div className="border-t border-sand-200 dark:border-[#1d2d3e] pt-4">
                         <h4 className="flex items-center gap-1.5 font-black text-sm mb-2">
                           <Users className="w-4 h-4 text-ocean-700/60 dark:text-white/50" />
-                          أحدث المطالبات
-                          <span className="text-[11px] font-bold text-ocean-700/50 dark:text-white/40">(الاسم بس)</span>
+                          العملاء اللي حصلوا على العرض
                         </h4>
                         {offer.stats.recent.length === 0 ? (
                           <p className="text-xs font-bold text-ocean-700/50 dark:text-white/40 py-2">
@@ -263,6 +311,11 @@ export default function PartnersDashboardPage() {
                               <li key={i} className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0">
                                 <div className="min-w-0">
                                   <p className="text-xs sm:text-sm font-black truncate">{c.customer_name || '—'}</p>
+                                  {c.email && (
+                                    <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50 truncate mt-0.5" dir="ltr" style={{ textAlign: 'right' }}>
+                                      {c.email}
+                                    </p>
+                                  )}
                                   <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50 mt-0.5">
                                     زيارة رقم {c.visit_number} • خصم {c.discount_applied}%{c.free_hour ? ' + ساعة' : ''}
                                   </p>
@@ -278,28 +331,6 @@ export default function PartnersDashboardPage() {
                         )}
                       </div>
                     </div>
-
-                    {/* 4) كود QR */}
-                    <div className="px-5 sm:px-6 pb-5 sm:pb-6">
-                      <div className="border-t border-sand-200 dark:border-[#1d2d3e] pt-4 space-y-2">
-                        <h4 className="flex items-center gap-1.5 font-black text-sm">
-                          <QrCode className="w-4 h-4 text-ocean-700/60 dark:text-white/50" />
-                          كود QR الخاص بالعرض
-                        </h4>
-                        <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50 leading-relaxed">
-                          اطبعه وحطّه جوه المحل — العميل بيمسحه من زر "الحصول علي العرض" والزيارة بتتسجل. الكود ده هو هو اللي في صفحة المسؤول.
-                        </p>
-                        <button
-                          type="button"
-                          disabled={loadingQrId === offer.id}
-                          onClick={() => handleShowQr(offer)}
-                          className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-amber-400 via-amber-500 to-orange-500 text-[#3d2a06] text-sm font-black px-4 py-3 shadow-md hover:brightness-110 transition active:scale-[0.98] disabled:opacity-50"
-                        >
-                          <QrCode className="w-4 h-4" />
-                          <span>{loadingQrId === offer.id ? 'جارٍ تجهيز الكود…' : 'عرض كود QR'}</span>
-                        </button>
-                      </div>
-                    </div>
                   </article>
                 );
               })}
@@ -308,34 +339,9 @@ export default function PartnersDashboardPage() {
         )}
 
         <p className="text-center text-[11px] text-ocean-700/50 dark:text-white/40 font-medium">
-          خصوصية العميل محفوظة — بتشوف اسم العميل بس، من غير أي بيانات تانية عنه.
+          بتشوف اسم العميل وإيميله بس، من غير أي بيانات تانية عنه.
         </p>
       </div>
-
-      {qrOffer && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setQrOffer(null)}>
-          <div
-            className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#0c1622] shadow-2xl p-6 text-center space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h4 className="font-black text-base">كود QR — {qrOffer.merchant_name}</h4>
-            <img src={qrOffer.dataUrl} alt="QR code" className="w-56 h-56 mx-auto rounded-2xl border border-sand-200 dark:border-[#1d2d3e]" />
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 break-all font-mono" dir="ltr">
-              {qrOffer.url}
-            </p>
-            <p className="text-xs font-bold text-ocean-700 dark:text-white/80">
-              اطبع الكود ده وحطّه جوه المحل — العميل بيمسحه من زر "الحصول علي العرض" والزيارة بتتسجل. الكود ده هو هو اللي في صفحة المسؤول.
-            </p>
-            <button
-              type="button"
-              onClick={() => setQrOffer(null)}
-              className="px-5 py-2.5 rounded-2xl bg-teal2-600 hover:bg-teal2-500 text-white font-bold text-sm"
-            >
-              إغلاق
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
