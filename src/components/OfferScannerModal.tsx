@@ -41,7 +41,8 @@ function getDeviceId(): string {
  * العروض. بيفتح كاميرا الموبايل (الخلفية)، يقرأ كود QR المحل اللي
  * متعلق جوه المحل، يتأكد إنه كود العرض ده فعلاً، وبعدين يسجل الزيارة
  * (من غير حساب ومن غير أي بيانات شخصية — معرّف جهاز مجهول بس).
- * لو العرض مربوط بمحل، بيطلب الموقع عشان يتأكد إنك داخل المحل.
+ * إثبات الوجود في المحل هو الكود نفسه (متعلق جوه المحل) — مفيش
+ * فحص GPS ولا طلب موقع (اتلغى 29 Nov 2026).
  */
 export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onClose }) => {
   const [phase, setPhase] = useState<'scanning' | 'name' | 'claiming' | 'done' | 'error'>('scanning');
@@ -89,22 +90,6 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
     setPhase('claiming');
     setMessage('جارٍ تسجيل زيارتك…');
 
-    let latitude: number | null = null;
-    let longitude: number | null = null;
-    if (offer.place_id) {
-      try {
-        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000 });
-        });
-        latitude = pos.coords.latitude;
-        longitude = pos.coords.longitude;
-      } catch {
-        setPhase('error');
-        setMessage('فعّل الموقع من المتصفح عشان نتأكد إنك داخل المحل.');
-        return;
-      }
-    }
-
     try {
       const res = await fetch('/api/offers/claim', {
         method: 'POST',
@@ -113,7 +98,6 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
           offer_id: offer.id,
           device_id: getDeviceId(),
           customer_name: cleanName,
-          ...(latitude !== null ? { latitude, longitude } : {}),
         }),
       });
       const data = await res.json();
@@ -300,7 +284,7 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
               )}
               {claim.photo_tier && (
                 <p className="text-[11px] text-violet-700 dark:text-violet-300 font-bold">
-                  عايز خصم {claim.photo_tier.discount}%{claim.photo_tier.free_hour ? ' + ساعة مجانية' : ''}؟ صوّر المحل وارفع الصورة على الموقع واكتب كومنت عنه.
+                  عايز خصم {claim.photo_tier.discount}%{claim.photo_tier.free_hour ? ' + ساعة مجانية' : ''}؟ اكتب كومنت عن المحل في صفحة المحل.
                 </p>
               )}
               <button
