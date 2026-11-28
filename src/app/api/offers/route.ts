@@ -29,7 +29,7 @@ export async function GET() {
 
     const { data, error } = await supabase
       .from('offers')
-      .select('id, merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, created_at')
+      .select('id, merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, claim_cooldown_hours, created_at')
       .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(100);
@@ -46,6 +46,7 @@ export async function GET() {
         discount_percent: Number(o.discount_percent) || 0,
         tiers: Array.isArray(o.tiers) ? o.tiers : [],
         place_id: o.place_id ?? null,
+        claim_cooldown_hours: Number(o.claim_cooldown_hours) || 0,
         created_at: o.created_at ?? null,
       })),
     });

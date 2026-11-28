@@ -2,8 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { X, Camera, Check, AlertTriangle, QrCode, MapPin } from 'lucide-react';
-import { parseOfferScanPayload } from '@/lib/offers';
+import { X, Camera, Check, AlertTriangle, QrCode, MapPin, Clock } from 'lucide-react';
+import { parseOfferScanPayload, formatNextClaimArabic } from '@/lib/offers';
 
 interface OfferTier {
   label: string;
@@ -44,9 +44,17 @@ function getDeviceId(): string {
  * لو العرض مربوط بمحل، بيطلب الموقع عشان يتأكد إنك داخل المحل.
  */
 export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onClose }) => {
-  const [phase, setPhase] = useState<'scanning' | 'claiming' | 'done' | 'error'>('scanning');
+  const [phase, setPhase] = useState<'scanning' | 'name' | 'claiming' | 'done' | 'error'>('scanning');
   const [message, setMessage] = useState<string>('');
   const [claim, setClaim] = useState<any>(null);
+  const [scannedOfferId, setScannedOfferId] = useState<string>('');
+  const [customerName, setCustomerName] = useState<string>(() => {
+    try {
+      return localStorage.getItem('ps_customer_name') || '';
+    } catch {
+      return '';
+    }
+  });
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const handledRef = useRef(false);
 
@@ -63,12 +71,21 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
     scannerRef.current = null;
   };
 
-  const claimOffer = async (scannedOfferId: string) => {
-    if (scannedOfferId !== offer.id) {
+  const claimOffer = async (scannedId: string, name: string) => {
+    if (scannedId !== offer.id) {
       setPhase('error');
       setMessage('الكود اللي مسحته مش بتاع العرض ده — اتأكد إنك بتمسح كود المحل الصح.');
       return;
     }
+    const cleanName = (name || '').trim();
+    if (!cleanName) {
+      setPhase('error');
+      setMessage('اكتب اسمك عشان التاجر يتأكد منك في المحل.');
+      return;
+    }
+    try {
+      localStorage.setItem('ps_customer_name', cleanName);
+    } catch {}
     setPhase('claiming');
     setMessage('جارٍ تسجيل زيارتك…');
 
@@ -95,12 +112,17 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
         body: JSON.stringify({
           offer_id: offer.id,
           device_id: getDeviceId(),
+          customer_name: cleanName,
           ...(latitude !== null ? { latitude, longitude } : {}),
         }),
       });
       const data = await res.json();
       if (res.ok && data.ok) {
-        setClaim(data.claim);
+        setClaim({
+          ...data.claim,
+          already_claimed_today: !!data.already_claimed_today,
+          next_claim_at: data.next_claim_at ?? null,
+        });
         setPhase('done');
       } else {
         setPhase('error');
@@ -124,8 +146,18 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
           async (decodedText: string) => {
             if (handledRef.current || cancelled) return;
             handledRef.current = true;
+            const scannedId = parseOfferScanPayload(decodedText) ?? '';
             await stopScanner();
-            if (!cancelled) await claimOffer(parseOfferScanPayload(decodedText) ?? '');
+            if (cancelled) return;
+            if (scannedId !== offer.id) {
+              setPhase('error');
+              setMessage('الكود اللي مسحته مش بتاع العرض ده — اتأكد إنك بتمسح كود المحل الصح.');
+              return;
+            }
+            // الكود صح — قبل ما نسجل الزيارة بناخد اسم العميل
+            // (التاجر بيشوف الاسم بس عشان يتأكد منه في المحل).
+            setScannedOfferId(scannedId);
+            setPhase('name');
           },
           () => {}
         );
@@ -179,6 +211,43 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
             </div>
           )}
 
+          {phase === 'name' && (
+            <div className="rounded-2xl bg-sand-50 dark:bg-[#152335] p-5 space-y-3">
+              <p className="text-sm font-black text-teal-700 dark:text-teal-300 flex items-center gap-1.5">
+                <Check className="w-4 h-4" />
+                <span>الكود صح — دي زيارتك للعرض ده.</span>
+              </p>
+              <div>
+                <label className="block text-xs font-bold mb-1">اسمك (التاجر هيشوف الاسم ده بس عشان يتأكد منك في المحل)</label>
+                <input
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="اكتب اسمك"
+                  maxLength={100}
+                  className="w-full rounded-2xl border border-sand-200 dark:border-[#1d2d3e] bg-white dark:bg-[#0c1622] px-3 py-2.5 text-sm font-bold outline-none focus:border-teal2-500"
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => claimOffer(scannedOfferId, customerName)}
+                  disabled={!customerName.trim()}
+                  className="flex-1 rounded-2xl bg-teal2-600 hover:bg-teal2-500 text-white font-black text-sm px-4 py-2.5 disabled:opacity-50"
+                >
+                  تأكيد الزيارة
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-2xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] font-bold text-sm px-4 py-2.5"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </div>
+          )}
+
           {phase === 'claiming' && (
             <div className="rounded-2xl bg-sand-50 dark:bg-[#152335] p-5 text-center">
               <Camera className="w-8 h-8 text-amber-500 mx-auto animate-pulse" />
@@ -186,7 +255,33 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
             </div>
           )}
 
-          {phase === 'done' && claim && (
+          {phase === 'done' && claim && claim.already_claimed_today && (
+            <div className="rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-5 text-center space-y-2">
+              <span className="w-12 h-12 rounded-full bg-amber-500 text-white grid place-items-center mx-auto">
+                <Clock className="w-6 h-6" />
+              </span>
+              <p className="font-black text-base text-amber-700 dark:text-amber-300">
+                حصلت على العرض ده بالفعل
+              </p>
+              <p className="text-xs sm:text-sm font-bold text-ocean-700 dark:text-white/80">
+                خصمك النهاردة كان {claim.discount}%{claim.free_hour ? ' + ساعة مجانية' : ''} — {claim.tier_label}
+              </p>
+              {claim.next_claim_at && (
+                <p className="text-xs sm:text-sm font-bold text-ocean-700 dark:text-white/80">
+                  تقدر تستخدم العرض تاني {formatNextClaimArabic(claim.next_claim_at)}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="mt-1 px-5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm"
+              >
+                تمام
+              </button>
+            </div>
+          )}
+
+          {phase === 'done' && claim && !claim.already_claimed_today && (
             <div className="rounded-2xl bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800 p-5 text-center space-y-2">
               <span className="w-12 h-12 rounded-full bg-teal2-600 text-white grid place-items-center mx-auto">
                 <Check className="w-6 h-6" />

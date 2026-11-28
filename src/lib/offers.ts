@@ -30,3 +30,27 @@ export function parseOfferScanPayload(text: string): string | null {
   if (/^[A-Za-z0-9-]{8,64}$/.test(t)) return t;
   return null;
 }
+
+/** نص قاعدة المطالبة: 0 = من غير حد، 24 = مرة واحدة في اليوم، 48 = مرة كل يومين. */
+export function formatCooldownArabic(hours: number): string {
+  if (!hours || hours <= 0) return '';
+  if (hours === 24) return 'مرة واحدة في اليوم';
+  if (hours === 48) return 'مرة كل يومين';
+  if (hours % 24 === 0) return `مرة كل ${hours / 24} أيام`;
+  return `مرة كل ${hours} ساعة`;
+}
+
+/** تنسيق وقت إتاحة المطالبة الجاية بتوقيت القاهرة. */
+export function formatNextClaimArabic(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString('ar-EG', {
+      timeZone: 'Africa/Cairo',
+      day: 'numeric',
+      month: 'long',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return iso;
+  }
+}

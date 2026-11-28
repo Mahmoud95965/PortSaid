@@ -136,6 +136,7 @@ export const AdminDashboard: React.FC = () => {
     discount_percent: number | '';
     place_id: string;
     is_active: boolean;
+    claim_cooldown_hours: number | '';
     tiers: OfferTierForm[];
   };
   const emptyTier = (): OfferTierForm => ({ label: '', discount: '', free_hour: false, requires_photo: false });
@@ -146,6 +147,7 @@ export const AdminDashboard: React.FC = () => {
     discount_percent: '',
     place_id: '',
     is_active: true,
+    claim_cooldown_hours: '',
     tiers: [emptyTier()],
   });
 
@@ -222,6 +224,8 @@ export const AdminDashboard: React.FC = () => {
       title_ar: editingOffer.title_ar.trim(),
       description_ar: editingOffer.description_ar.trim() || null,
       discount_percent: discount,
+      claim_cooldown_hours:
+        typeof editingOffer.claim_cooldown_hours === 'number' ? editingOffer.claim_cooldown_hours : 0,
       place_id: editingOffer.place_id || null,
       is_active: editingOffer.is_active,
       tiers: tiers.map((t) => ({
@@ -301,6 +305,29 @@ export const AdminDashboard: React.FC = () => {
   // لكل عرض (offerScanUrl)، فالصورة اللي هنا هي هي اللي هناك.
   const [qrOffer, setQrOffer] = useState<{ id: string; merchant_name: string; url: string; dataUrl: string } | null>(null);
   const [loadingQrId, setLoadingQrId] = useState<string | null>(null);
+
+  // المطالبات — المسؤول بيشوف كل البيانات (الاسم، رقم الزيارة، الشريحة، التاريخ).
+  const [claimsOpenId, setClaimsOpenId] = useState<string | null>(null);
+  const [claimsByOffer, setClaimsByOffer] = useState<Record<string, any[]>>({});
+  const [claimsLoadingId, setClaimsLoadingId] = useState<string | null>(null);
+  const handleToggleClaims = async (offer: any) => {
+    if (claimsOpenId === offer.id) {
+      setClaimsOpenId(null);
+      return;
+    }
+    setClaimsOpenId(offer.id);
+    if (claimsByOffer[offer.id]) return;
+    try {
+      setClaimsLoadingId(offer.id);
+      const res = await fetch(`/api/admin/offers/claims?offer_id=${encodeURIComponent(offer.id)}`);
+      const data = await res.json();
+      if (res.ok && data.ok) setClaimsByOffer((prev) => ({ ...prev, [offer.id]: data.claims || [] }));
+    } catch (err) {
+      console.error('Error loading offer claims:', err);
+    } finally {
+      setClaimsLoadingId(null);
+    }
+  };
   const handleShowOfferQr = async (offer: any) => {
     try {
       setLoadingQrId(offer.id);
@@ -1525,6 +1552,27 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold mb-1">مسموح بالمطالبة مرة كل كام ساعة؟ (0 = من غير حد يومي)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={720}
+                        value={editingOffer.claim_cooldown_hours}
+                        onChange={(e) =>
+                          setEditingOffer({
+                            ...editingOffer,
+                            claim_cooldown_hours: e.target.value === '' ? '' : Math.max(0, Number(e.target.value)),
+                          })
+                        }
+                        placeholder="0"
+                        className="ps-input"
+                      />
+                      <p className="text-[11px] text-slate-500 mt-1">مثال: 24 = مرة واحدة في اليوم (الفلسطيني). 0 = العميل يقدر يطالب في أي وقت.</p>
+                    </div>
+                  </div>
+
                   <label className="flex items-center gap-2 text-sm font-bold cursor-pointer w-fit">
                     <input
                       type="checkbox"
@@ -1707,6 +1755,13 @@ export const AdminDashboard: React.FC = () => {
                       <div className="flex gap-1.5">
                         <button
                           type="button"
+                          onClick={() => handleToggleClaims(o)}
+                          className="px-2.5 py-2 rounded-xl text-xs font-black text-teal2-700 dark:text-teal2-300 hover:bg-teal-50 dark:hover:bg-teal-900/30"
+                        >
+                          المطالبات ({typeof o.claims_count === 'number' ? o.claims_count : 0})
+                        </button>
+                        <button
+                          type="button"
                           disabled={loadingQrId === o.id}
                           onClick={() => handleShowOfferQr(o)}
                           className="p-2 rounded-xl text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 disabled:opacity-50"
@@ -1723,6 +1778,7 @@ export const AdminDashboard: React.FC = () => {
                               title_ar: o.title_ar || '',
                               description_ar: o.description_ar || '',
                               discount_percent: typeof o.discount_percent === 'number' ? o.discount_percent : '',
+                              claim_cooldown_hours: typeof o.claim_cooldown_hours === 'number' ? o.claim_cooldown_hours : 0,
                               place_id: o.place_id || '',
                               is_active: o.is_active !== false,
                               tiers: Array.isArray(o.tiers) && o.tiers.length > 0
@@ -1784,6 +1840,31 @@ export const AdminDashboard: React.FC = () => {
                             )}
                           </div>
                         ))}
+                      </div>
+                    )}
+                    {claimsOpenId === o.id && (
+                      <div className="mt-3 rounded-2xl bg-sand-50 dark:bg-[#152335] p-3 space-y-2">
+                        <p className="text-xs font-black">المطالبات — كل البيانات (الاسم، رقم الزيارة، الشريحة، التاريخ)</p>
+                        {claimsLoadingId === o.id ? (
+                          <p className="text-xs font-bold text-ocean-700/70 dark:text-white/60">جارٍ التحميل…</p>
+                        ) : (claimsByOffer[o.id] || []).length === 0 ? (
+                          <p className="text-xs font-bold text-ocean-700/70 dark:text-white/60">لسه مفيش مطالبات على العرض ده.</p>
+                        ) : (
+                          <ul className="space-y-1.5">
+                            {(claimsByOffer[o.id] || []).map((c: any) => (
+                              <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-bold">
+                                <span className="text-ocean-900 dark:text-white">{c.customer_name || '—'}</span>
+                                <span className="text-ocean-700/60 dark:text-white/50">زيارة رقم {c.visit_number}</span>
+                                <span className="rounded-full bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] px-2 py-0.5 text-[11px]">
+                                  {o.tiers?.[c.tier_index]?.label || `شريحة ${c.tier_index + 1}`} — خصم {c.discount_applied}%{c.free_hour ? ' + ساعة' : ''}
+                                </span>
+                                <span className="text-ocean-700/50 dark:text-white/40">
+                                  {c.claimed_at ? c.claimed_at.slice(0, 10) : ''}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
                     )}
                     <p className="text-[11px] text-slate-400 dark:text-slate-500">
