@@ -39,6 +39,7 @@ export async function GET() {
         stories: 0,
         storiesPublished: 0,
         feedbackNew: 0,
+        offersActive: 0,
       },
       users: [],
       places: [],
@@ -69,6 +70,14 @@ export async function GET() {
       .eq('status', 'new')
       .then((r) => r.count ?? 0, () => 0);
 
+    // Offers count tolerates a missing offers table (migration 18 not
+    // applied yet): fall back to 0 instead of breaking the dashboard.
+    const offersActiveCountPromise = supabase
+      .from('offers')
+      .select('*', { count: 'exact', head: true })
+      .eq('is_active', true)
+      .then((r) => r.count ?? 0, () => 0);
+
     const [
       usersCountRes,
       placesActiveCountRes,
@@ -77,6 +86,7 @@ export async function GET() {
       storiesCount,
       storiesPublishedCount,
       feedbackNewCount,
+      offersActiveCount,
       usersRes,
       placesRes,
       staffRes,
@@ -93,6 +103,7 @@ export async function GET() {
       storiesCountPromise,
       storiesPublishedCountPromise,
       feedbackNewCountPromise,
+      offersActiveCountPromise,
       supabase
         .from('users')
         .select('id, name, email, phone, status, role_id, created_at, roles(code)')
@@ -127,6 +138,7 @@ export async function GET() {
         stories: storiesCount,
         storiesPublished: storiesPublishedCount,
         feedbackNew: feedbackNewCount,
+        offersActive: offersActiveCount,
       },
       users: (usersRes.data || []).map((u: any) => ({
         id: u.id,
