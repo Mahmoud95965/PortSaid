@@ -14,10 +14,12 @@ import {
   Bus,
   Hotel,
   Shirt,
+  Percent,
 } from 'lucide-react';
 
 const ICONS: Record<string, React.ReactNode> = {
   explore: <Compass className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 sm:w-7 sm:h-7" />,
+  offers: <Percent className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 sm:w-7 sm:h-7" />,
   fun: <Star className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 sm:w-7 sm:h-7" />,
   food: <Utensils className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 sm:w-7 sm:h-7" />,
   cafe: <Coffee className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 sm:w-7 sm:h-7" />,
@@ -46,7 +48,7 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({ onSelectCategory }) 
           </h3>
         </div>
         <span className="text-[11px] sm:text-xs font-bold text-ocean-800/80 dark:text-white/60">
-          11 قسماً رئيسياً
+          12 قسماً رئيسياً
         </span>
       </div>
 

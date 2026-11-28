@@ -14,6 +14,7 @@ import {
   MessageSquare,
   BarChart3,
   Percent,
+  QrCode,
   Video,
   Lock,
   Plus,
@@ -30,6 +31,8 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
+import QRCode from 'qrcode';
+import { offerScanUrl } from '@/lib/offers';
 import { HistoricalStory } from '@/types';
 
 export const AdminDashboard: React.FC = () => {
@@ -129,6 +132,7 @@ export const AdminDashboard: React.FC = () => {
     id?: string;
     merchant_name: string;
     title_ar: string;
+    description_ar: string;
     discount_percent: number | '';
     place_id: string;
     is_active: boolean;
@@ -138,6 +142,7 @@ export const AdminDashboard: React.FC = () => {
   const emptyOfferForm = (): OfferForm => ({
     merchant_name: '',
     title_ar: '',
+    description_ar: '',
     discount_percent: '',
     place_id: '',
     is_active: true,
@@ -215,6 +220,7 @@ export const AdminDashboard: React.FC = () => {
       ...(editingOffer.id ? { id: editingOffer.id } : {}),
       merchant_name: editingOffer.merchant_name.trim(),
       title_ar: editingOffer.title_ar.trim(),
+      description_ar: editingOffer.description_ar.trim() || null,
       discount_percent: discount,
       place_id: editingOffer.place_id || null,
       is_active: editingOffer.is_active,
@@ -288,6 +294,24 @@ export const AdminDashboard: React.FC = () => {
       alert('تعذر حذف العرض.');
     } finally {
       setUpdatingOfferId(null);
+    }
+  };
+
+  // QR العرض — نفس الكود اللي بيتولد في بوابة التجار: الرابط ثابت
+  // لكل عرض (offerScanUrl)، فالصورة اللي هنا هي هي اللي هناك.
+  const [qrOffer, setQrOffer] = useState<{ id: string; merchant_name: string; url: string; dataUrl: string } | null>(null);
+  const [loadingQrId, setLoadingQrId] = useState<string | null>(null);
+  const handleShowOfferQr = async (offer: any) => {
+    try {
+      setLoadingQrId(offer.id);
+      const url = offerScanUrl(offer.id);
+      const dataUrl = await QRCode.toDataURL(url, { width: 512, margin: 2, errorCorrectionLevel: 'M' });
+      setQrOffer({ id: offer.id, merchant_name: offer.merchant_name || '', url, dataUrl });
+    } catch (e) {
+      console.error('Error generating offer QR:', e);
+      alert('تعذر توليد كود QR.');
+    } finally {
+      setLoadingQrId(null);
     }
   };
 
@@ -1453,6 +1477,17 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                   </div>
 
+                  <div>
+                    <label className="block text-xs font-bold mb-1">وصف خدمة مقدم العرض (بيظهر في صفحة العروض)</label>
+                    <textarea
+                      value={editingOffer.description_ar}
+                      onChange={(e) => setEditingOffer({ ...editingOffer, description_ar: e.target.value })}
+                      placeholder="مثال: كافيه ومطعم عائلي على الكورنيش — مشروبات، حلويات شرقية، وقعدة هادية على القناة."
+                      rows={2}
+                      className="ps-input resize-y"
+                    />
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold mb-1">نسبة الخصم % (الظاهرة في البانر) *</label>
@@ -1662,6 +1697,9 @@ export const AdminDashboard: React.FC = () => {
                           )}
                         </div>
                         <p className="text-sm font-bold text-ocean-700 dark:text-white/80 mt-1">{o.title_ar}</p>
+                        {o.description_ar && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">{o.description_ar}</p>
+                        )}
                         {o.place_name && (
                           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">مرتبط بمحل: {o.place_name}</p>
                         )}
@@ -1669,11 +1707,21 @@ export const AdminDashboard: React.FC = () => {
                       <div className="flex gap-1.5">
                         <button
                           type="button"
+                          disabled={loadingQrId === o.id}
+                          onClick={() => handleShowOfferQr(o)}
+                          className="p-2 rounded-xl text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 disabled:opacity-50"
+                          title="عرض كود QR"
+                        >
+                          <QrCode className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => {
                             setEditingOffer({
                               id: o.id,
                               merchant_name: o.merchant_name || '',
                               title_ar: o.title_ar || '',
+                              description_ar: o.description_ar || '',
                               discount_percent: typeof o.discount_percent === 'number' ? o.discount_percent : '',
                               place_id: o.place_id || '',
                               is_active: o.is_active !== false,
@@ -1743,6 +1791,32 @@ export const AdminDashboard: React.FC = () => {
                     </p>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* QR العرض — نفس الكود اللي في بوابة التجار */}
+            {qrOffer && (
+              <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setQrOffer(null)}>
+                <div
+                  className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#0c1622] shadow-2xl p-6 text-center space-y-3"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <h4 className="font-black text-base">كود QR — {qrOffer.merchant_name}</h4>
+                  <img src={qrOffer.dataUrl} alt="QR code" className="w-56 h-56 mx-auto rounded-2xl border border-sand-200 dark:border-[#1d2d3e]" />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 break-all font-mono" dir="ltr">
+                    {qrOffer.url}
+                  </p>
+                  <p className="text-xs font-bold text-ocean-700 dark:text-white/80">
+                    اطبع الكود ده وحطّه جوه المحل — العميل بيمسحه من زر "الحصول علي العرض" والزيارة بتتسجل. الكود ده هو هو اللي التاجر بيشوفه في بوابة partners.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setQrOffer(null)}
+                    className="px-5 py-2.5 rounded-2xl bg-teal2-600 hover:bg-teal2-500 text-white font-bold text-sm"
+                  >
+                    إغلاق
+                  </button>
+                </div>
               </div>
             )}
           </div>

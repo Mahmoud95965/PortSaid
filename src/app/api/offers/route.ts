@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic';
  * failure returns an empty list, not a crash.
  *
  * Response: { ok: true, offers: [{ id, merchant_name, title_ar,
- * discount_percent, tiers, place_id, created_at }] } — newest first.
+ * description_ar, discount_percent, tiers, place_id, created_at }] } — newest first.
  * Tier shape: { label, discount, free_hour, requires_photo }.
  */
 export async function GET() {
@@ -29,7 +29,7 @@ export async function GET() {
 
     const { data, error } = await supabase
       .from('offers')
-      .select('id, merchant_name, title_ar, discount_percent, tiers, place_id, created_at')
+      .select('id, merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, created_at')
       .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(100);
@@ -42,6 +42,7 @@ export async function GET() {
         id: o.id,
         merchant_name: o.merchant_name ?? '',
         title_ar: o.title_ar ?? '',
+        description_ar: o.description_ar ?? null,
         discount_percent: Number(o.discount_percent) || 0,
         tiers: Array.isArray(o.tiers) ? o.tiers : [],
         place_id: o.place_id ?? null,

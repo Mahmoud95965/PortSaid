@@ -345,7 +345,7 @@ export default function HomePage() {
 
               <CategoryGrid
                 onSelectCategory={(key) => {
-                  if (['bus', 'housing', 'hotels', 'clothes', 'explore', 'map'].includes(key)) {
+                  if (['bus', 'housing', 'hotels', 'clothes', 'explore', 'map', 'offers'].includes(key)) {
                     handleNavigate(key);
                   } else {
                     handleNavigate('list', key);

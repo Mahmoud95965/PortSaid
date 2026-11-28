@@ -18,6 +18,7 @@ type TierInput = {
 function validateOffer(body: any): { ok: true; value: {
   merchant_name: string;
   title_ar: string;
+  description_ar: string | null;
   discount_percent: number;
   tiers: TierInput[];
   place_id: string | null;
@@ -31,6 +32,10 @@ function validateOffer(body: any): { ok: true; value: {
   if (!title_ar || title_ar.length > 300) {
     return { ok: false, message: 'عنوان العرض مطلوب (حتى 300 حرف).' };
   }
+  const description_ar =
+    typeof body?.description_ar === 'string' && body.description_ar.trim() !== ''
+      ? body.description_ar.trim().slice(0, 1000)
+      : null;
   const discount_percent = Number(body?.discount_percent);
   if (!Number.isInteger(discount_percent) || discount_percent < 0 || discount_percent > 100) {
     return { ok: false, message: 'نسبة الخصم لازم تكون رقم صحيح بين 0 و 100.' };
@@ -61,7 +66,7 @@ function validateOffer(body: any): { ok: true; value: {
       ? body.place_id.trim()
       : null;
   const is_active = body?.is_active !== false;
-  return { ok: true, value: { merchant_name, title_ar, discount_percent, tiers, place_id, is_active } };
+  return { ok: true, value: { merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active } };
 }
 
 async function assertAdmin() {
@@ -82,7 +87,7 @@ async function assertAdmin() {
  * (when place_id is set) plus total/active counts.
  *
  * POST /api/admin/offers — admin-only create.
- * Body: { merchant_name, title_ar, discount_percent, tiers[], place_id?, is_active? }
+ * Body: { merchant_name, title_ar, description_ar?, discount_percent, tiers[], place_id?, is_active? }
  *
  * PATCH /api/admin/offers — admin-only update (partial allowed).
  * Body: { id, ...fields } — is_active alone toggles visibility.
@@ -109,7 +114,7 @@ export async function GET(req: Request) {
     try {
       let rowsQuery = supabase
         .from('offers')
-        .select('id, merchant_name, title_ar, discount_percent, tiers, place_id, is_active, created_at, updated_at')
+        .select('id, merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active, created_at, updated_at')
         .order('created_at', { ascending: false })
         .limit(100);
       if (activeFilter !== null) rowsQuery = rowsQuery.eq('is_active', activeFilter);
@@ -139,6 +144,7 @@ export async function GET(req: Request) {
         id: r.id,
         merchant_name: r.merchant_name,
         title_ar: r.title_ar,
+        description_ar: r.description_ar ?? null,
         discount_percent: r.discount_percent,
         tiers: Array.isArray(r.tiers) ? r.tiers : [],
         place_id: r.place_id,
@@ -193,7 +199,7 @@ export async function POST(req: Request) {
     const { data, error } = await supabase
       .from('offers')
       .insert(validated.value)
-      .select('id, merchant_name, title_ar, discount_percent, tiers, place_id, is_active, created_at')
+      .select('id, merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active, created_at')
       .single();
 
     if (error) {
@@ -230,11 +236,11 @@ export async function PATCH(req: Request) {
     if (has('is_active')) {
       patch.is_active = body.is_active === true;
     }
-    if (has('merchant_name') || has('title_ar') || has('discount_percent') || has('tiers') || has('place_id')) {
+    if (has('merchant_name') || has('title_ar') || has('description_ar') || has('discount_percent') || has('tiers') || has('place_id')) {
       // Any content field present → validate the full content set.
       const currentRes = await supabase
         .from('offers')
-        .select('merchant_name, title_ar, discount_percent, tiers, place_id, is_active')
+        .select('merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active')
         .eq('id', id)
         .maybeSingle();
       if (currentRes.error || !currentRes.data) {
@@ -263,7 +269,7 @@ export async function PATCH(req: Request) {
       .from('offers')
       .update({ ...patch, updated_at: new Date().toISOString() })
       .eq('id', id)
-      .select('id, merchant_name, title_ar, discount_percent, tiers, place_id, is_active, created_at, updated_at')
+      .select('id, merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active, created_at, updated_at')
       .maybeSingle();
 
     if (error) {
