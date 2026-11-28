@@ -14,9 +14,13 @@ export const dynamic = 'force-dynamic';
  * offers (via merchant_offers) + per-offer claim stats: total claims,
  * claims per tier, and the 10 most recent claims.
  *
- * Privacy: each claim shows ONLY the customer's name (+ the tier and
- * date the merchant needs to honour the discount). No phone, no
- * email, no device identifier is ever returned to the merchant.
+ * Privacy: each claim shows the customer's name AND email (+ the
+ * tier and date the merchant needs to honour the discount) —
+ * Mahmoud approved showing the email to the merchant on 29 Nov
+ * 2026 (the earlier name-only rule from PR #51 was lifted by him).
+ * No phone and no device identifier is ever returned to the
+ * merchant. The email is looked up from the users table via the
+ * claim's user_id; legacy claims without a user_id show no email.
  */
 export async function GET() {
   try {
@@ -74,31 +78,47 @@ export async function GET() {
       });
     }
 
-    // Claims per offer — stats + recent claimant names only.
+    // Claims per offer — stats + recent claimants (name + email).
     const offersWithStats = [];
     for (const offer of offers || []) {
       const { data: claims } = await supabase
         .from('offer_claims')
-        .select('customer_name, device_hash, tier_index, discount_applied, free_hour, claimed_at')
+        .select('customer_name, user_id, device_hash, tier_index, discount_applied, free_hour, claimed_at')
         .eq('offer_id', offer.id)
         .order('claimed_at', { ascending: true })
         .limit(500);
 
+      // Visit number per user (account); legacy rows without a
+      // user_id fall back to their device hash.
       const counts = new Map<string, number>();
       const numbered = (claims || []).map((c: any) => {
-        const n = (counts.get(c.device_hash) || 0) + 1;
-        counts.set(c.device_hash, n);
+        const key = c.user_id ? `u:${c.user_id}` : `d:${c.device_hash}`;
+        const n = (counts.get(key) || 0) + 1;
+        counts.set(key, n);
         return { ...c, visit_number: n };
       });
       const byTier: Record<number, number> = {};
       for (const c of numbered) {
         byTier[c.tier_index] = (byTier[c.tier_index] || 0) + 1;
       }
+      // Claimant emails via the users table (one lookup per offer).
+      const userIds = Array.from(new Set(numbered.map((c: any) => c.user_id).filter(Boolean)));
+      const emailByUser = new Map<string, string>();
+      if (userIds.length > 0) {
+        const { data: users } = await supabase
+          .from('users')
+          .select('id, email')
+          .in('id', userIds);
+        for (const u of users || []) {
+          emailByUser.set(u.id, u.email || '');
+        }
+      }
       const recent = numbered
         .slice(-10)
         .reverse()
         .map((c: any) => ({
           customer_name: c.customer_name ?? '',
+          email: c.user_id ? (emailByUser.get(c.user_id) || '') : '',
           visit_number: c.visit_number,
           tier_index: c.tier_index,
           discount_applied: c.discount_applied,
