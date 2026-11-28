@@ -124,8 +124,8 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ onNavigate }) => {
       <div className="absolute -top-10 -right-10 w-44 h-44 rounded-full bg-sand-400/10 pointer-events-none" />
       <div className="absolute -bottom-10 -left-10 w-44 h-44 rounded-full bg-teal2-400/10 pointer-events-none" />
 
-      {/* Content Container */}
-      <div className="relative z-10 p-4 min-[400px]:p-5 sm:p-7 md:p-8 pb-12 min-[400px]:pb-12 sm:pb-14 flex flex-col justify-between h-full">
+      {/* Content Container — pb كبير عشان الشريط الذهبي ما يلزقش في النقط والأسهم اللي تحت */}
+      <div className="relative z-10 p-4 min-[400px]:p-5 sm:p-7 md:p-8 pb-16 min-[400px]:pb-16 sm:pb-20 flex flex-col justify-between h-full">
         <div className="max-w-2xl">
           {/* Badge */}
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full bg-white/15 border border-white/25 text-[10px] min-[400px]:text-xs font-bold mb-2.5 sm:mb-3">
@@ -181,8 +181,8 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ onNavigate }) => {
           )}
         </div>
 
-        {/* Slide Indicators and Controls */}
-        <div className="absolute bottom-3 sm:bottom-4 left-4 right-4 flex items-center justify-between z-20">
+        {/* Slide Indicators and Controls — نازلين لتحت بعيد عن الشريط الذهبي */}
+        <div className="absolute bottom-2 sm:bottom-3 left-4 right-4 flex items-center justify-between z-20">
           {/* Dots */}
           <div className="flex items-center gap-1.5">
             {HERO_IMAGES.map((_, i) => (

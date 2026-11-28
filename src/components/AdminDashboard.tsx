@@ -13,6 +13,7 @@ import {
   Image as ImageIcon,
   MessageSquare,
   BarChart3,
+  Percent,
   Video,
   Lock,
   Plus,
@@ -52,6 +53,7 @@ export const AdminDashboard: React.FC = () => {
     stories: 0,
     storiesPublished: 0,
     feedbackNew: 0,
+    offersActive: 0,
   });
 
   // المقترحات والشكاوى — بتتقرأ من الخادم بس (مسار إداري محمي
@@ -114,6 +116,178 @@ export const AdminDashboard: React.FC = () => {
       alert('تعذر تحديث الحالة.');
     } finally {
       setUpdatingFeedbackId(null);
+    }
+  };
+
+  // ---------------------------------------------------------
+  // العروض والخصومات — بتتقرأ وبتتكتب من الخادم بس (مسار إداري
+  // محمي /api/admin/offers). جدول offers مفعّل عليه RLS من غير
+  // أي سياسة عامة، فالمتصفح ما بيقراهوش مباشرة أبداً.
+  // ---------------------------------------------------------
+  type OfferTierForm = { label: string; discount: number | ''; free_hour: boolean; requires_photo: boolean };
+  type OfferForm = {
+    id?: string;
+    merchant_name: string;
+    title_ar: string;
+    discount_percent: number | '';
+    place_id: string;
+    is_active: boolean;
+    tiers: OfferTierForm[];
+  };
+  const emptyTier = (): OfferTierForm => ({ label: '', discount: '', free_hour: false, requires_photo: false });
+  const emptyOfferForm = (): OfferForm => ({
+    merchant_name: '',
+    title_ar: '',
+    discount_percent: '',
+    place_id: '',
+    is_active: true,
+    tiers: [emptyTier()],
+  });
+
+  const [offersList, setOffersList] = useState<any[]>([]);
+  const [offersCounts, setOffersCounts] = useState({ total: 0, active: 0 });
+  const [offersActiveFilter, setOffersActiveFilter] = useState('all');
+  const [loadingOffers, setLoadingOffers] = useState(false);
+  const [savingOffer, setSavingOffer] = useState(false);
+  const [updatingOfferId, setUpdatingOfferId] = useState<string | null>(null);
+  const [offerFormOpen, setOfferFormOpen] = useState(false);
+  const [editingOffer, setEditingOffer] = useState<OfferForm | null>(null);
+
+  const fetchOffers = async () => {
+    try {
+      setLoadingOffers(true);
+      const params = new URLSearchParams();
+      if (offersActiveFilter !== 'all') params.set('active', offersActiveFilter);
+      const res = await fetch(`/api/admin/offers?${params.toString()}`);
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        if (Array.isArray(data.offers)) setOffersList(data.offers);
+        if (data.counts) {
+          setOffersCounts(data.counts);
+          setCounts((c) => ({ ...c, offersActive: data.counts.active ?? 0 }));
+        }
+      }
+    } catch (e) {
+      console.error('Error fetching offers:', e);
+    } finally {
+      setLoadingOffers(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!user || !isAdminEmail(user.email)) return;
+    fetchOffers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, offersActiveFilter]);
+
+  useEffect(() => {
+    if (activeTab === 'offers') {
+      fetchOffers();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
+  const handleSaveOffer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingOffer) return;
+    const discount = Number(editingOffer.discount_percent);
+    if (!editingOffer.merchant_name.trim() || !editingOffer.title_ar.trim()) {
+      alert('يرجى ملء اسم التاجر وعنوان العرض.');
+      return;
+    }
+    if (!Number.isInteger(discount) || discount < 0 || discount > 100) {
+      alert('نسبة الخصم لازم تكون رقم صحيح بين 0 و 100.');
+      return;
+    }
+    const tiers = editingOffer.tiers.filter((t) => t.label.trim() !== '' || t.discount !== '');
+    if (tiers.length === 0) {
+      alert('لازم تضيف شريحة واحدة على الأقل.');
+      return;
+    }
+    for (const t of tiers) {
+      const d = Number(t.discount);
+      if (!t.label.trim() || !Number.isInteger(d) || d < 0 || d > 100) {
+        alert('كل شريحة لازم يكون ليها وصف وخصم صحيح بين 0 و 100.');
+        return;
+      }
+    }
+    const payload = {
+      ...(editingOffer.id ? { id: editingOffer.id } : {}),
+      merchant_name: editingOffer.merchant_name.trim(),
+      title_ar: editingOffer.title_ar.trim(),
+      discount_percent: discount,
+      place_id: editingOffer.place_id || null,
+      is_active: editingOffer.is_active,
+      tiers: tiers.map((t) => ({
+        label: t.label.trim(),
+        discount: Number(t.discount),
+        free_hour: t.free_hour,
+        requires_photo: t.requires_photo,
+      })),
+    };
+    try {
+      setSavingOffer(true);
+      const res = await fetch('/api/admin/offers', {
+        method: editingOffer.id ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setOfferFormOpen(false);
+        setEditingOffer(null);
+        fetchOffers();
+      } else {
+        alert(data.message || 'تعذر حفظ العرض.');
+      }
+    } catch (err) {
+      console.error('Error saving offer:', err);
+      alert('تعذر حفظ العرض.');
+    } finally {
+      setSavingOffer(false);
+    }
+  };
+
+  const handleToggleOfferActive = async (offer: any) => {
+    try {
+      setUpdatingOfferId(offer.id);
+      const res = await fetch('/api/admin/offers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: offer.id, is_active: !offer.is_active }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        fetchOffers();
+      } else {
+        alert(data.message || 'تعذر تحديث العرض.');
+      }
+    } catch (err) {
+      console.error('Error toggling offer:', err);
+      alert('تعذر تحديث العرض.');
+    } finally {
+      setUpdatingOfferId(null);
+    }
+  };
+
+  const handleDeleteOffer = async (offer: any) => {
+    if (!window.confirm(`متأكد إنك عايز تحذف عرض "${offer.title_ar}" نهائياً؟`)) return;
+    try {
+      setUpdatingOfferId(offer.id);
+      const res = await fetch(`/api/admin/offers?id=${encodeURIComponent(offer.id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        fetchOffers();
+      } else {
+        alert(data.message || 'تعذر حذف العرض.');
+      }
+    } catch (err) {
+      console.error('Error deleting offer:', err);
+      alert('تعذر حذف العرض.');
+    } finally {
+      setUpdatingOfferId(null);
     }
   };
 
@@ -486,6 +660,18 @@ export const AdminDashboard: React.FC = () => {
             )}
           </button>
 
+          <button
+            onClick={() => setActiveTab('offers')}
+            className={`px-4 py-2.5 rounded-2xl font-bold text-sm whitespace-nowrap transition flex items-center gap-2 border ${
+              activeTab === 'offers'
+                ? 'bg-gradient-to-r from-ocean-800 to-teal2-700 text-white border-transparent shadow-md'
+                : 'bg-white dark:bg-[#0c1622] text-ocean-900 dark:text-white border-sand-200 dark:border-[#1d2d3e] hover:border-teal2-500'
+            }`}
+          >
+            <Percent className="w-4 h-4" />
+            <span>العروض والخصومات</span>
+          </button>
+
           {isOwner && (
             <button
               onClick={() => setActiveTab('logs')}
@@ -535,6 +721,15 @@ export const AdminDashboard: React.FC = () => {
                 <p className="text-xs text-ocean-700/70 dark:text-white/60 font-bold">مقترحات وشكاوى جديدة</p>
                 <p className="text-2xl sm:text-3xl font-black mt-2 text-red-500">{counts.feedbackNew.toLocaleString('ar-EG')}</p>
                 <p className="text-[11px] text-ocean-700/60 dark:text-white/50 font-bold mt-1">اضغط لعرض المقترحات والشكاوى</p>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('offers')}
+                className="rounded-3xl bg-white dark:bg-[#0c1622] p-5 shadow border border-sand-200/60 dark:border-[#1d2d3e] text-right hover:border-teal2-500 transition"
+              >
+                <p className="text-xs text-ocean-700/70 dark:text-white/60 font-bold">عروض نشطة</p>
+                <p className="text-2xl sm:text-3xl font-black mt-2 text-amber-500">{counts.offersActive.toLocaleString('ar-EG')}</p>
+                <p className="text-[11px] text-ocean-700/60 dark:text-white/50 font-bold mt-1">اضغط لإدارة العروض والخصومات</p>
               </button>
 
             </div>
@@ -1164,6 +1359,392 @@ export const AdminDashboard: React.FC = () => {
                 </table>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Tab Content: Offers & Discounts — admin-managed */}
+        {activeTab === 'offers' && (
+          <div className="space-y-4 pop-in">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h3 className="text-xl font-black">العروض والخصومات</h3>
+                <p className="text-xs text-ocean-700/70 dark:text-white/60">
+                  {offersCounts.total > 0
+                    ? `إجمالي ${offersCounts.total.toLocaleString('ar-EG')} عرض، منها ${offersCounts.active.toLocaleString('ar-EG')} نشطة تظهر في صفحة العروض والبانر.`
+                    : 'أضف عروض التجار بنفسك — العرض النشط بيظهر على طول في صفحة العروض والبانر الرئيسي.'}
+                </p>
+              </div>
+              <div className="flex gap-2 flex-wrap">
+                <button
+                  onClick={fetchOffers}
+                  disabled={loadingOffers}
+                  className="px-4 py-2 rounded-2xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] text-sm font-bold hover:border-teal2-500 transition disabled:opacity-50"
+                >
+                  {loadingOffers ? 'جارٍ التحديث…' : 'تحديث'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingOffer(emptyOfferForm());
+                    setOfferFormOpen(true);
+                  }}
+                  className="px-4 py-2.5 rounded-2xl bg-teal2-600 hover:bg-teal2-500 text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>إضافة عرض جديد</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex gap-2 flex-wrap">
+              <select
+                value={offersActiveFilter}
+                onChange={(e) => setOffersActiveFilter(e.target.value)}
+                className="px-3 py-2 rounded-2xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] text-sm font-bold"
+              >
+                <option value="all">كل العروض</option>
+                <option value="true">نشطة فقط</option>
+                <option value="false">متوقفة فقط</option>
+              </select>
+            </div>
+
+            {/* Offer Add / Edit Form */}
+            {offerFormOpen && editingOffer && (
+              <div className="p-6 rounded-3xl bg-white dark:bg-[#0c1622] border border-sand-300 dark:border-[#1d2d3e] shadow-lg space-y-4">
+                <div className="flex items-center justify-between border-b pb-3 border-sand-200 dark:border-[#1d2d3e]">
+                  <h4 className="font-black text-base">
+                    {editingOffer.id ? 'تعديل عرض' : 'إضافة عرض جديد'}
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOfferFormOpen(false);
+                      setEditingOffer(null);
+                    }}
+                    className="p-1 rounded-xl text-ocean-700 dark:text-white/70"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSaveOffer} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold mb-1">اسم التاجر / المحل *</label>
+                      <input
+                        type="text"
+                        value={editingOffer.merchant_name}
+                        onChange={(e) => setEditingOffer({ ...editingOffer, merchant_name: e.target.value })}
+                        placeholder="مثال: الفلسطيني"
+                        className="ps-input"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold mb-1">عنوان العرض *</label>
+                      <input
+                        type="text"
+                        value={editingOffer.title_ar}
+                        onChange={(e) => setEditingOffer({ ...editingOffer, title_ar: e.target.value })}
+                        placeholder="مثال: عرض الفلسطيني — خصومات الزيارات"
+                        className="ps-input"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold mb-1">نسبة الخصم % (الظاهرة في البانر) *</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={editingOffer.discount_percent}
+                        onChange={(e) =>
+                          setEditingOffer({
+                            ...editingOffer,
+                            discount_percent: e.target.value === '' ? '' : Number(e.target.value),
+                          })
+                        }
+                        placeholder="20"
+                        className="ps-input"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold mb-1">ربط بمحل على الموقع (اختياري)</label>
+                      <select
+                        value={editingOffer.place_id}
+                        onChange={(e) => setEditingOffer({ ...editingOffer, place_id: e.target.value })}
+                        className="ps-input"
+                      >
+                        <option value="">بدون ربط — عرض مستقل</option>
+                        {placesList.map((p: any) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name || p.id}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-[11px] text-slate-500 mt-1">لو ربطته بمحل، زر "شوف صفحة المحل" هيظهر في صفحة العروض.</p>
+                    </div>
+                  </div>
+
+                  <label className="flex items-center gap-2 text-sm font-bold cursor-pointer w-fit">
+                    <input
+                      type="checkbox"
+                      checked={editingOffer.is_active}
+                      onChange={(e) => setEditingOffer({ ...editingOffer, is_active: e.target.checked })}
+                      className="w-4 h-4 accent-teal-600"
+                    />
+                    عرض نشط (يظهر في صفحة العروض والبانر)
+                  </label>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="block text-xs font-bold">شرائح العرض *</label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingOffer({ ...editingOffer, tiers: [...editingOffer.tiers, emptyTier()] })
+                        }
+                        className="px-3 py-1.5 rounded-xl bg-teal2-600 hover:bg-teal2-500 text-white text-xs font-bold flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        إضافة شريحة
+                      </button>
+                    </div>
+                    <div className="space-y-3">
+                      {editingOffer.tiers.map((tier, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-2xl bg-sand-50 dark:bg-[#111c29] border border-sand-200 dark:border-[#1d2d3e] p-3 space-y-3"
+                        >
+                          <div className="flex gap-3 flex-wrap sm:flex-nowrap">
+                            <div className="flex-1 min-w-[200px]">
+                              <label className="block text-[11px] font-bold mb-1">وصف الشريحة *</label>
+                              <input
+                                type="text"
+                                value={tier.label}
+                                onChange={(e) => {
+                                  const tiers = [...editingOffer.tiers];
+                                  tiers[idx] = { ...tiers[idx], label: e.target.value };
+                                  setEditingOffer({ ...editingOffer, tiers });
+                                }}
+                                placeholder="مثال: زيارة المكان أول مرة"
+                                className="ps-input"
+                              />
+                            </div>
+                            <div className="w-24">
+                              <label className="block text-[11px] font-bold mb-1">خصم % *</label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                value={tier.discount}
+                                onChange={(e) => {
+                                  const tiers = [...editingOffer.tiers];
+                                  tiers[idx] = {
+                                    ...tiers[idx],
+                                    discount: e.target.value === '' ? '' : Number(e.target.value),
+                                  };
+                                  setEditingOffer({ ...editingOffer, tiers });
+                                }}
+                                placeholder="20"
+                                className="ps-input"
+                              />
+                            </div>
+                            <div className="flex items-end pb-1">
+                              <button
+                                type="button"
+                                disabled={editingOffer.tiers.length <= 1}
+                                onClick={() => {
+                                  const tiers = editingOffer.tiers.filter((_, i) => i !== idx);
+                                  setEditingOffer({ ...editingOffer, tiers });
+                                }}
+                                className="p-2 rounded-xl text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 disabled:opacity-30"
+                                title="حذف الشريحة"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                          <div className="flex gap-4 flex-wrap">
+                            <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={tier.free_hour}
+                                onChange={(e) => {
+                                  const tiers = [...editingOffer.tiers];
+                                  tiers[idx] = { ...tiers[idx], free_hour: e.target.checked };
+                                  setEditingOffer({ ...editingOffer, tiers });
+                                }}
+                                className="w-4 h-4 accent-teal-600"
+                              />
+                              ساعة مجانية
+                            </label>
+                            <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={tier.requires_photo}
+                                onChange={(e) => {
+                                  const tiers = [...editingOffer.tiers];
+                                  tiers[idx] = { ...tiers[idx], requires_photo: e.target.checked };
+                                  setEditingOffer({ ...editingOffer, tiers });
+                                }}
+                                className="w-4 h-4 accent-teal-600"
+                              />
+                              يشترط صورة وكومنت
+                            </label>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="submit"
+                      disabled={savingOffer}
+                      className="px-5 py-2.5 rounded-2xl bg-teal2-600 hover:bg-teal2-500 text-white font-bold text-sm flex items-center gap-2 shadow disabled:opacity-50"
+                    >
+                      <Save className="w-4 h-4" />
+                      {savingOffer ? 'جارٍ الحفظ…' : editingOffer.id ? 'حفظ التعديلات' : 'حفظ العرض'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOfferFormOpen(false);
+                        setEditingOffer(null);
+                      }}
+                      className="px-5 py-2.5 rounded-2xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] font-bold text-sm hover:border-teal2-500 transition"
+                    >
+                      إلغاء
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {/* Offers List */}
+            {loadingOffers && offersList.length === 0 ? (
+              <p className="text-center text-sm text-slate-500 dark:text-slate-400 font-medium py-8">
+                جارٍ تحميل العروض…
+              </p>
+            ) : offersList.length === 0 ? (
+              <p className="text-center text-sm text-slate-500 dark:text-slate-400 font-medium py-8">
+                لا توجد عروض بعد — اضغط "إضافة عرض جديد" عشان تضيف أول عرض.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {offersList.map((o: any) => (
+                  <div
+                    key={o.id}
+                    className="rounded-3xl bg-white dark:bg-[#0c1622] p-5 shadow border border-sand-200/60 dark:border-[#1d2d3e] space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="font-black text-base">{o.merchant_name}</h4>
+                          <span
+                            className={`text-[11px] font-black px-2.5 py-1 rounded-full ${
+                              o.is_active
+                                ? 'bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300'
+                                : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {o.is_active ? 'نشط' : 'متوقف'}
+                          </span>
+                          {o.discount_percent > 0 && (
+                            <span className="text-[11px] font-black px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                              خصم حتى {o.discount_percent}%
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm font-bold text-ocean-700 dark:text-white/80 mt-1">{o.title_ar}</p>
+                        {o.place_name && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">مرتبط بمحل: {o.place_name}</p>
+                        )}
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingOffer({
+                              id: o.id,
+                              merchant_name: o.merchant_name || '',
+                              title_ar: o.title_ar || '',
+                              discount_percent: typeof o.discount_percent === 'number' ? o.discount_percent : '',
+                              place_id: o.place_id || '',
+                              is_active: o.is_active !== false,
+                              tiers: Array.isArray(o.tiers) && o.tiers.length > 0
+                                ? o.tiers.map((t: any) => ({
+                                    label: t.label || '',
+                                    discount: typeof t.discount === 'number' ? t.discount : '',
+                                    free_hour: t.free_hour === true,
+                                    requires_photo: t.requires_photo === true,
+                                  }))
+                                : [emptyTier()],
+                            });
+                            setOfferFormOpen(true);
+                          }}
+                          className="p-2 rounded-xl text-ocean-700 dark:text-white/80 hover:bg-sand-100 dark:hover:bg-[#1d2d3e]"
+                          title="تعديل"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={updatingOfferId === o.id}
+                          onClick={() => handleToggleOfferActive(o)}
+                          className="p-2 rounded-xl text-ocean-700 dark:text-white/80 hover:bg-sand-100 dark:hover:bg-[#1d2d3e] disabled:opacity-50"
+                          title={o.is_active ? 'إيقاف العرض' : 'تفعيل العرض'}
+                        >
+                          {o.is_active ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={updatingOfferId === o.id}
+                          onClick={() => handleDeleteOffer(o)}
+                          className="p-2 rounded-xl text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 disabled:opacity-50"
+                          title="حذف العرض"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                    {Array.isArray(o.tiers) && o.tiers.length > 0 && (
+                      <div className="space-y-1.5">
+                        {o.tiers.map((t: any, i: number) => (
+                          <div key={i} className="flex items-center gap-2 flex-wrap text-xs">
+                            <span className="w-5 h-5 rounded-full bg-sand-100 dark:bg-[#212d37] font-black flex items-center justify-center shrink-0">
+                              {(i + 1).toLocaleString('ar-EG')}
+                            </span>
+                            <span className="font-bold">{t.label}</span>
+                            <span className="font-black px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300">
+                              خصم {t.discount}%
+                            </span>
+                            {t.free_hour && (
+                              <span className="font-black px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+                                ساعة مجانية
+                              </span>
+                            )}
+                            {t.requires_photo && (
+                              <span className="font-black px-2 py-0.5 rounded-full bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300">
+                                صورة وكومنت
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                      أُضيف {o.created_at ? o.created_at.slice(0, 10) : '—'}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
