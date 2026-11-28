@@ -4,6 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { QrCode, Percent, Clock, Camera, Check, AlertTriangle, ArrowLeft } from 'lucide-react';
 import { formatCooldownArabic, formatNextClaimArabic } from '@/lib/offers';
+import { useAuth } from '@/context/AuthContext';
+import { AuthModal } from '@/components/AuthModal';
 
 interface OfferTier {
   label: string;
@@ -39,24 +41,19 @@ function getDeviceId(): string {
  * صفحة مسح QR — الرابط الثابت اللي بيتولد منه كود QR كل عرض
  * ({site}/scan/{offerId}). العميل بيوصلها لما يمسح الكود بكاميرا
  * موبايله العادية (من غير التطبيق)، أو من زر "الحصول علي العرض".
- * من هنا بيقدر يسجل زيارته بنفس قواعد المطالبة: من غير حساب ومن
- * غير أي بيانات شخصية، ولو العرض مربوط بمحل لازم يكون داخل المحل.
+ * المطالبة من حساب العميل: لازم يسجّل دخول الأول، وبعدين الاسم
+ * والإيميل بيتاخدوا من حسابه تلقائي — من غير ما يكتب أي حاجة،
+ * والتاجر بيشوف الاسم بس (الإيميل مش بيظهر للتاجر أبداً).
  */
 export default function ScanOfferPage() {
   const params = useParams();
+  const { user, loading: authLoading } = useAuth();
   const offerId = typeof params?.id === 'string' ? params.id : '';
   const [offer, setOffer] = useState<Offer | null>(null);
   const [loading, setLoading] = useState(true);
   const [phase, setPhase] = useState<'idle' | 'claiming' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
   const [claim, setClaim] = useState<any>(null);
-  const [customerName, setCustomerName] = useState<string>(() => {
-    try {
-      return localStorage.getItem('ps_customer_name') || '';
-    } catch {
-      return '';
-    }
-  });
 
   useEffect(() => {
     if (!offerId) {
@@ -76,15 +73,7 @@ export default function ScanOfferPage() {
 
   const handleClaim = async () => {
     if (!offer) return;
-    const cleanName = (customerName || '').trim();
-    if (!cleanName) {
-      setPhase('error');
-      setMessage('اكتب اسمك عشان التاجر يتأكد منك في المحل.');
-      return;
-    }
-    try {
-      localStorage.setItem('ps_customer_name', cleanName);
-    } catch {}
+    // الاسم والإيميل من الحساب تلقائي — العميل مش بيكتب أي حاجة.
     setPhase('claiming');
     setMessage('جارٍ تسجيل زيارتك…');
 
@@ -95,7 +84,6 @@ export default function ScanOfferPage() {
         body: JSON.stringify({
           offer_id: offer.id,
           device_id: getDeviceId(),
-          customer_name: cleanName,
         }),
       });
       const data = await res.json();
@@ -193,26 +181,27 @@ export default function ScanOfferPage() {
 
               {phase === 'idle' && (
                 <div className="space-y-2">
-                  <div>
-                    <label className="block text-xs font-bold mb-1">اسمك (التاجر هيشوف الاسم ده بس عشان يتأكد منك في المحل)</label>
-                    <input
-                      type="text"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="اكتب اسمك"
-                      maxLength={100}
-                      className="w-full rounded-2xl border border-sand-200 dark:border-[#1d2d3e] bg-white dark:bg-[#0c1622] px-3 py-2.5 text-sm font-bold outline-none focus:border-teal2-500"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleClaim}
-                    disabled={!customerName.trim()}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-amber-400 via-amber-500 to-orange-500 text-[#3d2a06] text-sm font-black px-4 py-3 shadow-md hover:brightness-110 transition active:scale-[0.98] disabled:opacity-50"
-                  >
-                    <QrCode className="w-5 h-5" />
-                    <span>سجّل زيارتي واحصل على العرض</span>
-                  </button>
+                  {authLoading ? (
+                    <p className="text-center text-sm font-bold text-ocean-700/70 dark:text-white/60 py-2">
+                      جارٍ التحقق من حسابك…
+                    </p>
+                  ) : !user ? (
+                    <AuthModal onSuccess={() => {}} onBackToWelcome={() => {}} />
+                  ) : (
+                    <>
+                      <p className="text-center text-xs font-bold text-ocean-700/70 dark:text-white/60">
+                        هيتسجل باسم حسابك: {user.name} — التاجر بيشوف الاسم بس.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleClaim}
+                        className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-amber-400 via-amber-500 to-orange-500 text-[#3d2a06] text-sm font-black px-4 py-3 shadow-md hover:brightness-110 transition active:scale-[0.98] disabled:opacity-50"
+                      >
+                        <QrCode className="w-5 h-5" />
+                        <span>سجّل زيارتي واحصل على العرض</span>
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -253,6 +242,11 @@ export default function ScanOfferPage() {
                     {claim.tier_label}
                     {claim.visit_number ? ` — دي زيارتك رقم ${claim.visit_number} للعرض ده.` : ''}
                   </p>
+                  {claim.customer_name && (
+                    <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50">
+                      اتسجلت باسم حسابك: {claim.customer_name} — التاجر بيشوف الاسم بس.
+                    </p>
+                  )}
                   {claim.photo_tier && (
                     <p className="text-[11px] text-violet-700 dark:text-violet-300 font-bold">
                       عايز خصم {claim.photo_tier.discount}%{claim.photo_tier.free_hour ? ' + ساعة مجانية' : ''}؟ اكتب كومنت عن المحل في صفحة المحل.

@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { createHash } from 'crypto';
 import { getSupabaseServer } from '@/lib/supabase/server';
 import { checkRateLimit, getClientIp } from '@/lib/auth/rateLimit';
+import { unsealSessionTokenAsync, SESSION_COOKIE_NAME } from '@/lib/auth/session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,27 +12,34 @@ export const dynamic = 'force-dynamic';
  * POST /api/offers/claim — record a visit claimed by scanning the
  * merchant's QR code from inside the place.
  *
- * Body: { offer_id, device_id, customer_name }
+ * Body: { offer_id, device_id? }
  *
- * Privacy first: the customer needs NO account and sends NO personal
- * data beyond the name they type themselves at claim time — the name
- * is what the merchant sees (only the name) to verify the person in
- * the shop; the admin sees the full claim record. No phone, no email,
- * no location is ever sent or stored. The only identifier for counting
- * 1st / 2nd / 3rd visits is a random device id generated on the
- * customer's own phone (localStorage) — the server stores only its
- * SHA-256 hash, never the raw id. The merchant never sees this table
- * — only aggregate counts and claimant names in the partners portal.
+ * Identity is the customer's ACCOUNT (email), not the device:
+ * the session cookie identifies the signed-in user, and the server
+ * takes the name from the account automatically — the customer
+ * types nothing. Counting 1st / 2nd / 3rd visits, the 10-minute
+ * anti-double-tap and the daily cooldown are all per user_id, so
+ * the same person scanning from another phone or browser still
+ * counts correctly.
+ *
+ * Privacy: the email itself is NEVER stored in the claims table
+ * and NEVER shown to the merchant — only user_id (the account key)
+ * and the name are stored. The merchant sees the name only (to
+ * verify the person in the shop); the admin sees the full claim
+ * record. No phone, no location is ever sent or stored. The device
+ * hash is kept only as a secondary record (legacy rows counted by
+ * device before this change).
  *
  * Proof of presence: the QR code itself — it's printed and placed
  * physically inside the shop, so only someone there can scan it.
- * No GPS/location check is done (removed 29 Nov 2026 at Mahmoud's
- * request): the app never asks for the customer's location.
+ * No GPS/location check is done: the app never asks for the
+ * customer's location.
  *
  * Guards:
+ * - The customer must be signed in (session required).
  * - Offer must exist and be active.
  * - 20 claims / 10 min per IP (rate limit, in-memory like the planner).
- * - Same device claiming the same offer twice within 10 minutes
+ * - Same user claiming the same offer twice within 10 minutes
  *   returns the earlier claim instead of consuming the next tier.
  * - The tier is picked from the visit count, capped at the last tier
  *   that does NOT require a comment (that tier is earned by writing
@@ -50,21 +59,34 @@ export async function POST(req: Request) {
     const body = await req.json().catch(() => ({}));
     const offer_id = typeof body?.offer_id === 'string' ? body.offer_id.trim() : '';
     const device_id = typeof body?.device_id === 'string' ? body.device_id.trim() : '';
-    const customer_name = typeof body?.customer_name === 'string' ? body.customer_name.trim().slice(0, 100) : '';
 
     if (!offer_id) {
       return NextResponse.json({ ok: false, message: 'معرّف العرض مطلوب.' }, { status: 400 });
     }
-    if (!device_id || device_id.length < 8 || device_id.length > 128) {
-      return NextResponse.json({ ok: false, message: 'معرّف الجهاز غير صالح.' }, { status: 400 });
-    }
-    if (!customer_name) {
-      return NextResponse.json({ ok: false, message: 'اكتب اسمك عشان التاجر يتأكد منك في المحل.' }, { status: 400 });
-    }
 
+    // Identity = the signed-in account. The email is recognized
+    // automatically from the session — the customer types nothing.
     const supabase = getSupabaseServer();
     if (!supabase) {
       return NextResponse.json({ ok: false, message: 'قاعدة البيانات غير متاحة.' }, { status: 503 });
+    }
+    const token = cookies().get(SESSION_COOKIE_NAME)?.value;
+    const session = token ? await unsealSessionTokenAsync(token) : null;
+    if (!session || !session.userId) {
+      return NextResponse.json({ ok: false, message: 'سجّل دخولك الأول عشان تحصل على العرض.' }, { status: 401 });
+    }
+    const userRes = await supabase
+      .from('users')
+      .select('id, name, email')
+      .eq('id', session.userId)
+      .maybeSingle();
+    if (userRes.error || !userRes.data) {
+      return NextResponse.json({ ok: false, message: 'سجّل دخولك الأول عشان تحصل على العرض.' }, { status: 401 });
+    }
+    const userId = userRes.data.id as string;
+    const customer_name = (userRes.data.name || '').trim();
+    if (!customer_name) {
+      return NextResponse.json({ ok: false, message: 'كمّل اسمك في حسابك الأول عشان التاجر يتأكد منك في المحل.' }, { status: 400 });
     }
 
     const offerRes = await supabase
@@ -87,16 +109,16 @@ export async function POST(req: Request) {
     const device_hash = createHash('sha256').update(device_id).digest('hex');
 
     // Daily rule (per-offer): if this offer has a cooldown (e.g. 24h
-    // for +90), a device that claimed within the window is told
+    // for +90), a user that claimed within the window is told
     // it already got the offer — and exactly when it can claim again.
     const cooldownHours = Number(offer.claim_cooldown_hours) || 0;
     if (cooldownHours > 0) {
       const since = new Date(Date.now() - cooldownHours * 3600 * 1000).toISOString();
       const lastRes = await supabase
         .from('offer_claims')
-        .select('id, tier_index, discount_applied, free_hour, claimed_at')
+        .select('id, customer_name, tier_index, discount_applied, free_hour, claimed_at')
         .eq('offer_id', offer_id)
-        .eq('device_hash', device_hash)
+        .eq('user_id', userId)
         .gte('claimed_at', since)
         .order('claimed_at', { ascending: false })
         .limit(1)
@@ -112,6 +134,7 @@ export async function POST(req: Request) {
           already_claimed_today: true,
           next_claim_at,
           claim: {
+            customer_name,
             tier_index: r.tier_index,
             tier_label: tier?.label ?? '',
             discount: r.discount_applied,
@@ -121,13 +144,13 @@ export async function POST(req: Request) {
       }
     }
 
-    // 10-minute cooldown: same device + same offer → return the earlier claim.
+    // 10-minute cooldown: same user + same offer → return the earlier claim.
     const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
     const recentRes = await supabase
       .from('offer_claims')
       .select('id, customer_name, tier_index, discount_applied, free_hour, claimed_at')
       .eq('offer_id', offer_id)
-      .eq('device_hash', device_hash)
+      .eq('user_id', userId)
       .gte('claimed_at', tenMinAgo)
       .order('claimed_at', { ascending: false })
       .limit(1)
@@ -139,6 +162,7 @@ export async function POST(req: Request) {
         ok: true,
         already_claimed: true,
         claim: {
+          customer_name,
           tier_index: r.tier_index,
           tier_label: tier?.label ?? '',
           discount: r.discount_applied,
@@ -147,12 +171,12 @@ export async function POST(req: Request) {
       });
     }
 
-    // Visit count for this device (all time) decides the tier.
+    // Visit count for this user (all time) decides the tier.
     const countRes = await supabase
       .from('offer_claims')
       .select('*', { count: 'exact', head: true })
       .eq('offer_id', offer_id)
-      .eq('device_hash', device_hash);
+      .eq('user_id', userId);
     const priorCount = countRes.count ?? 0;
 
     // Auto tiers = tiers that don't require a photo+comment.
@@ -166,7 +190,7 @@ export async function POST(req: Request) {
 
     const insertRes = await supabase
       .from('offer_claims')
-      .insert({ offer_id, device_hash, customer_name, tier_index, discount_applied: discount, free_hour })
+      .insert({ offer_id, user_id: userId, device_hash, customer_name, tier_index, discount_applied: discount, free_hour })
       .select('id, tier_index, discount_applied, free_hour, claimed_at')
       .single();
     if (insertRes.error) {
@@ -179,6 +203,7 @@ export async function POST(req: Request) {
       ok: true,
       already_claimed: false,
       claim: {
+        customer_name,
         tier_index,
         tier_label: tier?.label ?? '',
         discount,
