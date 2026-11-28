@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Percent, Clock, Camera, Store, ArrowLeft } from 'lucide-react';
+import { ArrowRight, Percent, Clock, Camera, Store, ArrowLeft, QrCode } from 'lucide-react';
+import { OfferScannerModal } from '@/components/OfferScannerModal';
 
 interface OfferTier {
   label: string;
@@ -14,6 +15,7 @@ interface Offer {
   id: string;
   merchant_name: string;
   title_ar: string;
+  description_ar: string | null;
   discount_percent: number;
   tiers: OfferTier[];
   place_id: string | null;
@@ -34,6 +36,7 @@ interface OffersViewProps {
 export const OffersView: React.FC<OffersViewProps> = ({ onBack, onSelectPlace }) => {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [scanningOffer, setScanningOffer] = useState<Offer | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,6 +105,11 @@ export const OffersView: React.FC<OffersViewProps> = ({ onBack, onSelectPlace })
                     <p className="text-xs sm:text-sm text-ocean-700/80 dark:text-white/60 font-medium mt-0.5">
                       {offer.title_ar}
                     </p>
+                    {offer.description_ar && (
+                      <p className="text-xs sm:text-sm text-ocean-700/70 dark:text-white/60 leading-relaxed mt-1.5">
+                        {offer.description_ar}
+                      </p>
+                    )}
                   </div>
                   {offer.discount_percent > 0 && (
                     <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-3 py-1 text-xs font-black">
@@ -148,20 +156,33 @@ export const OffersView: React.FC<OffersViewProps> = ({ onBack, onSelectPlace })
                   </ol>
                 )}
 
-                {offer.place_id && onSelectPlace && (
+                <div className="flex flex-wrap gap-2">
                   <button
-                    onClick={() => onSelectPlace(offer.place_id as string)}
+                    onClick={() => setScanningOffer(offer)}
                     type="button"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-2xl bg-teal2-600 hover:bg-teal2-500 text-white text-xs sm:text-sm font-black px-4 py-2.5 transition active:scale-[0.98]"
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-l from-amber-400 via-amber-500 to-orange-500 text-[#3d2a06] text-xs sm:text-sm font-black px-4 py-2.5 shadow-md shadow-amber-950/20 hover:brightness-110 transition active:scale-[0.98]"
                   >
-                    <span>شوف صفحة المحل</span>
-                    <ArrowLeft className="w-4 h-4" />
+                    <QrCode className="w-4 h-4" />
+                    <span>الحصول علي العرض</span>
                   </button>
-                )}
+                  {offer.place_id && onSelectPlace && (
+                    <button
+                      onClick={() => onSelectPlace(offer.place_id as string)}
+                      type="button"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-teal2-600 hover:bg-teal2-500 text-white text-xs sm:text-sm font-black px-4 py-2.5 transition active:scale-[0.98]"
+                    >
+                      <span>شوف صفحة المحل</span>
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </div>
             </article>
           ))}
         </div>
+      )}
+      {scanningOffer && (
+        <OfferScannerModal offer={scanningOffer} onClose={() => setScanningOffer(null)} />
       )}
     </div>
   );

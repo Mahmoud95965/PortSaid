@@ -2,6 +2,7 @@ import type { TransitTripData } from './transit';
 
 export const CATS: Record<string, { t: string; i: string; c: string; border: string; bgSoft: string }> = {
   explore: { t: 'استكشف بورسعيد', i: 'fa-compass', c: 'bg-sand-200 text-ocean-900', border: '#0f6fb8', bgSoft: '#0f6fb81a' },
+  offers: { t: 'العروض والخصومات', i: 'fa-percent', c: 'bg-amber-500 text-white', border: '#d97706', bgSoft: '#d977061a' },
   fun: { t: 'معالم وترفيه', i: 'fa-star', c: 'bg-sand-400 text-ocean-900', border: '#c77d00', bgSoft: '#c77d001a' },
   food: { t: 'مطاعم', i: 'fa-utensils', c: 'bg-teal2-600 text-white', border: '#c9391f', bgSoft: '#c9391f1a' },
   cafe: { t: 'كافيهات', i: 'fa-mug-hot', c: 'bg-ocean-900 text-white', border: '#7a5230', bgSoft: '#7a52301a' },
