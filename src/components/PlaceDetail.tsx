@@ -24,6 +24,7 @@ import {
   Map as MapIcon,
   Phone,
   AlertTriangle,
+  UtensilsCrossed,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -76,6 +77,84 @@ const PLACE_HERO_PHOTOS: Record<string, string> = {
   // الصورة مستضافة في Supabase Storage (site-images) لأن أداة النشر
   // بتقبل ملفات نصية بس — مش ملف في الريبو.
   '30000000-0000-0000-0000-000000000199': 'https://txnmrfhctdbmgpipqiay.supabase.co/storage/v1/object/public/site-images/plus90-storefront.jpg',
+};
+
+// منيو المحلات — بيانات حقيقية من صور المنيو اللي بتوصل من المحل نفسه.
+// بلايستيشن +90: المنيو اللي بعته م/كريم عاطف (الصورة وصلت 29 Nov 2026
+// عبر محمود). الأسعار بالجنيه من البوستر نفسه، واتقرأت من الصورة سطر
+// سطر واتأكدت. ملحوظة: قسم العصائر في البوستر فيه سعر يتيم (30) من
+// غير اسم صنف جنبه — متسجّلش في القايمة عشان مفيش صنف مؤكد يتربط بيه.
+// صورة البوستر الأصلية مستضافة في Supabase Storage (site-images) لنفس
+// سبب صورة الواجهة (أداة النشر بتقبل ملفات نصية بس).
+interface MenuItem {
+  name: string;
+  price: number;
+}
+interface MenuSection {
+  title: string;
+  items: MenuItem[];
+}
+interface PlaceMenu {
+  image: string;
+  sections: MenuSection[];
+}
+const PLACE_MENUS: Record<string, PlaceMenu> = {
+  '30000000-0000-0000-0000-000000000199': {
+    image:
+      'https://txnmrfhctdbmgpipqiay.supabase.co/storage/v1/object/public/site-images/plus90-menu.jpg',
+    sections: [
+      {
+        title: 'مشروبات باردة',
+        items: [
+          { name: 'مياه معدنية صغيرة', price: 10 },
+          { name: 'مياه معدنية كبيرة', price: 15 },
+          { name: 'بيبسي', price: 20 },
+          { name: 'كوكاكولا', price: 20 },
+          { name: 'سبرايت', price: 20 },
+          { name: 'ميرندا', price: 20 },
+          { name: 'سفن أب', price: 20 },
+          { name: 'ريد بول', price: 75 },
+          { name: 'ستنج صغيرة', price: 15 },
+          { name: 'ستنج كبيرة', price: 20 },
+          { name: 'قولت كبيرة', price: 25 },
+          { name: 'فيوري', price: 25 },
+          { name: 'توست', price: 20 },
+          { name: 'موهيتو', price: 50 },
+        ],
+      },
+      {
+        title: 'مشروبات ساخنة',
+        items: [
+          { name: 'شاي', price: 15 },
+          { name: 'شاي لنعناع', price: 20 },
+          { name: 'قهوة سادة', price: 20 },
+          { name: 'قهوة تركي', price: 25 },
+          { name: 'قهوة فرنسي', price: 35 },
+          { name: 'كابتشينو', price: 30 },
+          { name: 'نسكافيه', price: 30 },
+          { name: 'هوت شوكليت', price: 40 },
+          { name: 'سحلب', price: 50 },
+        ],
+      },
+      {
+        title: 'عصائر طبيعية 100% فريش',
+        items: [
+          { name: 'عصير مانجو', price: 45 },
+          { name: 'عصير برتقال', price: 40 },
+          { name: 'عصير فراولة', price: 45 },
+          { name: 'عصير جوافة', price: 40 },
+        ],
+      },
+      {
+        title: 'سناكس',
+        items: [
+          { name: 'شيبسي كبير', price: 15 },
+          { name: 'اندومي صغير', price: 15 },
+          { name: 'اندومي كبير', price: 20 },
+        ],
+      },
+    ],
+  },
 };
 
 function getPlaceHeroPhoto(place: Place): string {
@@ -245,6 +324,7 @@ export const PlaceDetail: React.FC<PlaceDetailProps> = ({ place, onBack, onViewO
   const cat = CATS[place.cat] || { t: 'مكان', border: '#1559b7', bgSoft: '#1559b71a' };
   const meta = PLACES_METADATA[place.id];
   const photo = getPlaceHeroPhoto(place);
+  const menu = PLACE_MENUS[place.id];
 
   const handleAddReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -467,6 +547,51 @@ export const PlaceDetail: React.FC<PlaceDetailProps> = ({ place, onBack, onViewO
         ) : offersLoaded ? (
           <p className="text-xs font-bold text-slate-400 dark:text-slate-500">مفيش عروض حالياً على المكان ده.</p>
         ) : null}
+
+        {/* المنيو — لو المكان ليه منيو (بلايستيشن +90) */}
+        {menu && (
+          <section className="rounded-3xl bg-white dark:bg-[#0f1a28] border border-sand-200 dark:border-[#1d2d3e] shadow-sm overflow-hidden">
+            <h3 className="flex items-center gap-2 font-black text-base px-5 pt-5 pb-3">
+              <UtensilsCrossed className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+              المنيو
+            </h3>
+            <div className="px-5 pb-5 space-y-5">
+              {menu.sections.map((section) => (
+                <div key={section.title}>
+                  <h4 className="font-black text-sm text-teal-700 dark:text-teal-300 mb-2">
+                    {section.title}
+                  </h4>
+                  <ul className="divide-y divide-sand-100 dark:divide-[#1d2d3e]">
+                    {section.items.map((item) => (
+                      <li key={item.name} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                        <span className="text-xs sm:text-sm font-bold">{item.name}</span>
+                        <span className="shrink-0 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-2.5 py-1 text-[11px] font-black whitespace-nowrap">
+                          {item.price} ج.م
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+              <a
+                href={menu.image}
+                target="_blank"
+                rel="noreferrer"
+                className="block rounded-2xl overflow-hidden border border-sand-200 dark:border-[#1d2d3e]"
+              >
+                <img
+                  src={menu.image}
+                  alt="صورة منيو المحل الأصلية — دوس عشان تكبّرها"
+                  className="w-full h-auto"
+                  loading="lazy"
+                />
+              </a>
+              <p className="text-[11px] font-bold text-ocean-700/50 dark:text-white/40 text-center">
+                دوس على صورة المنيو عشان تكبّرها — والأسعار بالجنيه.
+              </p>
+            </div>
+          </section>
+        )}
 
         {/* Detailed Info Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100 dark:border-[#152332]">
