@@ -27,6 +27,9 @@ interface Offer {
 interface OffersViewProps {
   onBack: () => void;
   onSelectPlace?: (id: string) => void;
+  /** من صفحة محل: افتح تفاصيل عرض معيّن على طول لما العروض تتحمل. */
+  initialOfferId?: string | null;
+  onInitialOfferConsumed?: () => void;
 }
 
 function TierList({ tiers }: { tiers: OfferTier[] }) {
@@ -79,7 +82,7 @@ function TierList({ tiers }: { tiers: OfferTier[] }) {
  * على عرض بتفتح صفحته لوحده بكل التفاصيل والشرائح وزر
  * "الحصول علي العرض" اللي بيفتح الكاميرا لمسح QR المحل.
  */
-export const OffersView: React.FC<OffersViewProps> = ({ onBack, onSelectPlace }) => {
+export const OffersView: React.FC<OffersViewProps> = ({ onBack, onSelectPlace, initialOfferId, onInitialOfferConsumed }) => {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
@@ -100,6 +103,15 @@ export const OffersView: React.FC<OffersViewProps> = ({ onBack, onSelectPlace })
       cancelled = true;
     };
   }, []);
+
+  // فتح عرض معيّن جاي من صفحة محل — مرة واحدة لما العروض تتحمل.
+  useEffect(() => {
+    if (!initialOfferId || loading) return;
+    const target = offers.find((o) => o.id === initialOfferId);
+    if (target) setSelectedOffer(target);
+    onInitialOfferConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialOfferId, loading]);
 
   return (
     <div className="space-y-4 sm:space-y-5">

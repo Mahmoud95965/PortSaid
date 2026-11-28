@@ -67,6 +67,38 @@ export default function HomePage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showGuideModal, setShowGuideModal] = useState<boolean>(false);
   const [hasSeenGuide, setHasSeenGuide] = useState<boolean>(true);
+  // عرض معيّن يتفتح في صفحة العروض — جاي من زر "شوف العرض" في صفحة محل.
+  const [openOfferId, setOpenOfferId] = useState<string | null>(null);
+
+  // تحويل صف من قاعدة البيانات لشكل Place — بيستخدم في تحميل القايمة
+  // وفي جلب محل واحد (مثلاً من إشعار) لما ما يكونش في القايمة المحلية.
+  const mapPlaceRow = (item: any): Place => ({
+    id: item.id,
+    cat: item.categories?.code || 'fun',
+    n: item.name_ar,
+    a: item.area_ar,
+    ds: item.description_ar || '',
+    lat: Number(item.latitude),
+    lon: Number(item.longitude),
+    p: item.visit_points || 20,
+    disc: item.discount_percent || 0,
+    cost: item.coupon_cost_points || 0,
+    rating: item.rating != null ? Number(item.rating) : undefined,
+    reviews_count: item.ratings_count ?? undefined,
+    maps_url: item.maps_url || undefined,
+    phone: item.phone || undefined,
+  });
+
+  // الضغطة على toast مكان جديد (من NewPlaceNotifier) بتفتح صفحة المحل.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (typeof id === 'string' && id) handleNavigate('place', id);
+    };
+    window.addEventListener('ps:open-place', handler as EventListener);
+    return () => window.removeEventListener('ps:open-place', handler as EventListener);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // التحقق التلقائي من ظهور الأسهم والدليل للمستخدم الجديد فقط
   useEffect(() => {
@@ -107,21 +139,7 @@ export default function HomePage() {
             .order('created_at', { ascending: false });
 
           if (!error && data && data.length > 0) {
-            const mapped: Place[] = data.map((item) => ({
-              id: item.id,
-              cat: item.categories?.code || 'fun',
-              n: item.name_ar,
-              a: item.area_ar,
-              ds: item.description_ar || '',
-              lat: Number(item.latitude),
-              lon: Number(item.longitude),
-              p: item.visit_points || 20,
-              disc: item.discount_percent || 0,
-              cost: item.coupon_cost_points || 0,
-              rating: item.rating != null ? Number(item.rating) : undefined,
-              reviews_count: item.ratings_count ?? undefined,
-              maps_url: item.maps_url || undefined,
-            }));
+            const mapped: Place[] = data.map((item) => mapPlaceRow(item));
             setPlaces(mapped);
           } else {
             setPlaces(INITIAL_PLACES);
@@ -225,6 +243,21 @@ export default function HomePage() {
     if (view === 'place' && arg) {
       setSelectedPlaceId(arg);
       setCurrentView('place');
+      // الإشعار ممكن ييجي لمكان لسه ما اتحمّلش في القايمة المحلية —
+      // نجيبه من قاعدة البيانات عشان صفحة المحل تفتح.
+      if (!places.find((p) => p.id === arg) && isSupabaseConfigured() && supabase) {
+        void supabase
+          .from('places')
+          .select('*, categories(code)')
+          .eq('id', arg)
+          .eq('status', 'active')
+          .maybeSingle()
+          .then(({ data, error }) => {
+            if (error || !data) return;
+            const mapped = mapPlaceRow(data);
+            setPlaces((prev) => [...prev.filter((p) => p.id !== mapped.id), mapped]);
+          });
+      }
       return;
     }
     setCurrentView(view);
@@ -502,6 +535,10 @@ export default function HomePage() {
               <PlaceDetail
                 place={selectedPlace}
                 onBack={() => handleNavigate('list', selectedPlace.cat)}
+                onViewOffer={(id) => {
+                  setOpenOfferId(id);
+                  handleNavigate('offers');
+                }}
               />
             </motion.div>
           )}
@@ -583,6 +620,8 @@ export default function HomePage() {
               <OffersView
                 onBack={() => handleNavigate('home')}
                 onSelectPlace={(id) => handleNavigate('place', id)}
+                initialOfferId={openOfferId}
+                onInitialOfferConsumed={() => setOpenOfferId(null)}
               />
             </motion.div>
           )}

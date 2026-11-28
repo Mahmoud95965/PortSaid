@@ -433,27 +433,34 @@ export const Header: React.FC<HeaderProps> = ({
                   ) : (
                     <ul className="max-h-80 overflow-y-auto space-y-2">
                       {notifications.map((n) => (
-                        <li
-                          key={n.id}
-                          className="flex items-start gap-2.5 rounded-2xl bg-sand-50 dark:bg-slate-800/60 px-3 py-2.5"
-                        >
-                          <span className="w-8 h-8 shrink-0 rounded-xl bg-sand-400 text-ocean-950 grid place-items-center mt-0.5">
-                            <Bell className="w-4 h-4" />
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-xs font-black text-ocean-900 dark:text-white">
-                              مكان جديد في {CATEGORY_LABELS[n.category] || 'بورسعيد'}
+                        <li key={n.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotificationsOpen(false);
+                              onNavigate('place', n.id);
+                            }}
+                            className="w-full flex items-start gap-2.5 rounded-2xl bg-sand-50 dark:bg-slate-800/60 px-3 py-2.5 text-right hover:bg-sand-100 dark:hover:bg-slate-800 transition active:scale-[0.99]"
+                          >
+                            <span className="w-8 h-8 shrink-0 rounded-xl bg-sand-400 text-ocean-950 grid place-items-center mt-0.5">
+                              <Bell className="w-4 h-4" />
                             </span>
-                            <span className="block text-xs font-bold text-ocean-700/80 dark:text-slate-300 truncate">
-                              {n.name}
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-xs font-black text-ocean-900 dark:text-white">
+                                مكان جديد في {CATEGORY_LABELS[n.category] || 'بورسعيد'}
+                              </span>
+                              <span className="block text-xs font-bold text-ocean-700/80 dark:text-slate-300 truncate">
+                                {n.name}
+                              </span>
+                              <span className="block text-[10px] text-ocean-700/50 dark:text-slate-500 mt-0.5">
+                                {new Date(n.createdAt).toLocaleDateString('ar-EG', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                })}
+                                {' — دوس عشان تشوف المكان'}
+                              </span>
                             </span>
-                            <span className="block text-[10px] text-ocean-700/50 dark:text-slate-500 mt-0.5">
-                              {new Date(n.createdAt).toLocaleDateString('ar-EG', {
-                                day: 'numeric',
-                                month: 'short',
-                              })}
-                            </span>
-                          </span>
+                          </button>
                         </li>
                       ))}
                     </ul>

@@ -6,7 +6,14 @@ export const runtime = 'nodejs';
 // مهم: لازم dynamic — من غيره Next بيعتبر الـ GET ده static وبيحفظ
 // الرد من وقت الـ build. لو الجدول ماكانش موجود لسه وقت الـ build،
 ///api/offers هيفضل يرجع قائمة فاضية حتى بعد ما العروض تتضاف.
+//
+// ⚠️ درس 29 Nov 2026: `force-dynamic` لوحده ما كانش كفاية — الرد
+// اللي اتنشر فضل بيرجع عرض الفلسطيني حتى بعد ما اتحذف من قاعدة
+// البيانات، يعني الـ build كان بيحفظ نسخة static. عشان كده الـ handler
+// دلوقتي بيقرأ req.url (dynamic API) — أي route بيستخدم الـ request
+// مبيتعرّضش للـ prerender أبداً — ومعاه revalidate = 0.
 export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 /**
  * GET /api/offers — public list of active merchant offers.
@@ -21,7 +28,11 @@ export const dynamic = 'force-dynamic';
  * description_ar, discount_percent, tiers, place_id, created_at }] } — newest first.
  * Tier shape: { label, discount, free_hour, requires_photo }.
  */
-export async function GET() {
+export async function GET(req: Request) {
+  // قراءة الـ URL بتخلّي الـ route dynamic بالضرورة (من غيرها
+  // الـ build بيحفظ الرد — شوف التعليق فوق).
+  void new URL(req.url).searchParams.get('t');
+
   const empty = { ok: true, offers: [] };
   try {
     const supabase = getSupabaseServer();
