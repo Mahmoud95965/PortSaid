@@ -40,22 +40,16 @@ function getDeviceId(): string {
  * ماسح QR بتاع العروض — بيتفتح من زر "الحصول علي العرض" في صفحة
  * العروض. بيفتح كاميرا الموبايل (الخلفية)، يقرأ كود QR المحل اللي
  * متعلق جوه المحل، يتأكد إنه كود العرض ده فعلاً، وبعدين يسجل الزيارة
- * (من غير حساب ومن غير أي بيانات شخصية — معرّف جهاز مجهول بس).
+ * على طول من حساب العميل (الاسم والإيميل من الحساب تلقائي — العميل
+ * مش بيكتب أي حاجة، والتاجر بيشوف الاسم بس).
  * إثبات الوجود في المحل هو الكود نفسه (متعلق جوه المحل) — مفيش
  * فحص GPS ولا طلب موقع (اتلغى 29 Nov 2026).
  */
 export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onClose }) => {
-  const [phase, setPhase] = useState<'scanning' | 'name' | 'claiming' | 'done' | 'error'>('scanning');
+  const [phase, setPhase] = useState<'scanning' | 'claiming' | 'done' | 'error'>('scanning');
   const [message, setMessage] = useState<string>('');
   const [claim, setClaim] = useState<any>(null);
   const [scannedOfferId, setScannedOfferId] = useState<string>('');
-  const [customerName, setCustomerName] = useState<string>(() => {
-    try {
-      return localStorage.getItem('ps_customer_name') || '';
-    } catch {
-      return '';
-    }
-  });
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const handledRef = useRef(false);
 
@@ -72,21 +66,12 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
     scannerRef.current = null;
   };
 
-  const claimOffer = async (scannedId: string, name: string) => {
+  const claimOffer = async (scannedId: string) => {
     if (scannedId !== offer.id) {
       setPhase('error');
       setMessage('الكود اللي مسحته مش بتاع العرض ده — اتأكد إنك بتمسح كود المحل الصح.');
       return;
     }
-    const cleanName = (name || '').trim();
-    if (!cleanName) {
-      setPhase('error');
-      setMessage('اكتب اسمك عشان التاجر يتأكد منك في المحل.');
-      return;
-    }
-    try {
-      localStorage.setItem('ps_customer_name', cleanName);
-    } catch {}
     setPhase('claiming');
     setMessage('جارٍ تسجيل زيارتك…');
 
@@ -97,7 +82,6 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
         body: JSON.stringify({
           offer_id: offer.id,
           device_id: getDeviceId(),
-          customer_name: cleanName,
         }),
       });
       const data = await res.json();
@@ -138,10 +122,10 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
               setMessage('الكود اللي مسحته مش بتاع العرض ده — اتأكد إنك بتمسح كود المحل الصح.');
               return;
             }
-            // الكود صح — قبل ما نسجل الزيارة بناخد اسم العميل
-            // (التاجر بيشوف الاسم بس عشان يتأكد منه في المحل).
+            // الكود صح — بنسجل الزيارة على طول من حساب العميل
+            // (الاسم من الحساب تلقائي، والتاجر بيشوف الاسم بس).
             setScannedOfferId(scannedId);
-            setPhase('name');
+            await claimOffer(scannedId);
           },
           () => {}
         );
@@ -195,43 +179,6 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
             </div>
           )}
 
-          {phase === 'name' && (
-            <div className="rounded-2xl bg-sand-50 dark:bg-[#152335] p-5 space-y-3">
-              <p className="text-sm font-black text-teal-700 dark:text-teal-300 flex items-center gap-1.5">
-                <Check className="w-4 h-4" />
-                <span>الكود صح — دي زيارتك للعرض ده.</span>
-              </p>
-              <div>
-                <label className="block text-xs font-bold mb-1">اسمك (التاجر هيشوف الاسم ده بس عشان يتأكد منك في المحل)</label>
-                <input
-                  type="text"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="اكتب اسمك"
-                  maxLength={100}
-                  className="w-full rounded-2xl border border-sand-200 dark:border-[#1d2d3e] bg-white dark:bg-[#0c1622] px-3 py-2.5 text-sm font-bold outline-none focus:border-teal2-500"
-                />
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => claimOffer(scannedOfferId, customerName)}
-                  disabled={!customerName.trim()}
-                  className="flex-1 rounded-2xl bg-teal2-600 hover:bg-teal2-500 text-white font-black text-sm px-4 py-2.5 disabled:opacity-50"
-                >
-                  تأكيد الزيارة
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-2xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] font-bold text-sm px-4 py-2.5"
-                >
-                  إلغاء
-                </button>
-              </div>
-            </div>
-          )}
-
           {phase === 'claiming' && (
             <div className="rounded-2xl bg-sand-50 dark:bg-[#152335] p-5 text-center">
               <Camera className="w-8 h-8 text-amber-500 mx-auto animate-pulse" />
@@ -277,6 +224,11 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
                 {claim.tier_label}
                 {claim.visit_number ? ` — دي زيارتك رقم ${claim.visit_number} للعرض ده.` : ''}
               </p>
+              {claim.customer_name && (
+                <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50">
+                  اتسجلت باسم حسابك: {claim.customer_name} — التاجر بيشوف الاسم بس.
+                </p>
+              )}
               {claim.already_claimed && (
                 <p className="text-[11px] text-ocean-700/60 dark:text-white/50 font-medium">
                   الزيارة دي كانت متسجلة قبل كده — مفيش خصم جديد اتسحب.

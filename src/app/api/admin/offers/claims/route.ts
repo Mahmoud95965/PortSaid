@@ -15,9 +15,10 @@ export const dynamic = 'force-dynamic';
  *
  * Response: { ok: true, claims: [{ id, customer_name, visit_number,
  * tier_index, discount_applied, free_hour, claimed_at }], total }
- * — newest first, latest 100. visit_number is computed per device
- * (1st / 2nd / 3rd claim of the same device) so the admin can see
- * which visit each claim was.
+ * — newest first, latest 100. visit_number is computed per user
+ * (1st / 2nd / 3rd claim of the same account) so the admin can see
+ * which visit each claim was; legacy rows without a user_id fall
+ * back to their device hash.
  */
 export async function GET(req: Request) {
   try {
@@ -38,7 +39,7 @@ export async function GET(req: Request) {
 
     const { data, error } = await supabase
       .from('offer_claims')
-      .select('id, customer_name, device_hash, tier_index, discount_applied, free_hour, claimed_at')
+      .select('id, customer_name, user_id, device_hash, tier_index, discount_applied, free_hour, claimed_at')
       .eq('offer_id', offer_id)
       .order('claimed_at', { ascending: false })
       .limit(100);
@@ -47,11 +48,13 @@ export async function GET(req: Request) {
       return NextResponse.json({ ok: true, claims: [], total: 0 });
     }
 
-    // Visit number per device: count chronologically per device_hash.
+    // Visit number per user (account): count chronologically per
+    // user_id; legacy rows without a user_id fall back to device_hash.
     const counts = new Map<string, number>();
     const withVisit = (data || []).slice().reverse().map((c: any) => {
-      const n = (counts.get(c.device_hash) || 0) + 1;
-      counts.set(c.device_hash, n);
+      const key = c.user_id ? `u:${c.user_id}` : `d:${c.device_hash}`;
+      const n = (counts.get(key) || 0) + 1;
+      counts.set(key, n);
       return { ...c, visit_number: n };
     }).reverse();
 
