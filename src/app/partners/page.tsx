@@ -36,17 +36,16 @@ interface PartnerOffer {
 
 /**
  * لوحة تحكم التاجر — بوابة partners.
- * التاجر بيشوف عروضه هو بس (اللي المسؤول ربطها بحسابه) ومطالباتها:
- * عدد المطالبات الكلي، العدد لكل شريحة، والعملاء اللي حصلوا على
- * العرض (الاسم + الإيميل — Mahmoud وافق إن التاجر يشوف الإيميل
- * عادي، 29 Nov 2026).
- * الـ QR لكل عرض هو هو اللي في صفحة المسؤول (نفس الرابط الثابت)،
- * وظاهر من فوق في بطاقة العرض وقابل للتنزيل.
+ * التاجر بيشوف عروضه هو بس (اللي المسؤول ربطها بحسابه): كود QR
+ * كل عرض (ظاهر من فوق + قابل للتنزيل)، معلومات العرض، شرائحه،
+ * وأرقامه. العملاء اللي حصلوا على العرض في صفحة لوحدها
+ * (/partners/offers/[id]/claims) — الاسم + الإيميل (Mahmoud وافق
+ * إن التاجر يشوف الإيميل عادي، 29 Nov 2026).
+ * الـ QR لكل عرض هو هو اللي في صفحة المسؤول (نفس الرابط الثابت).
  *
- * التخطيط: شريط ملخص فوق، وبعدين كل عرض في بطاقة مقسّمة لأقسام
- * واضحة ومفصولة: (1) كود QR ظاهر من فوق + تنزيل (2) معلومات العرض
- * (3) شرائح العرض (4) العملاء اللي حصلوا على العرض — كل قسم ليه
- * عنوان وحد فاصل، بدل ما كل البيانات تبقى متلاصقة.
+ * التخطيط: شريط ملخص فوق، وبعدين العروض في شبكة عمودين على
+ * الشاشات الكبيرة (عمود واحد على الموبايل) عشان نستغل المساحة،
+ * وكل عرض في بطاقة مقسّمة لأقسام واضحة ومفصولة.
  */
 export default function PartnersDashboardPage() {
   const router = useRouter();
@@ -103,7 +102,7 @@ export default function PartnersDashboardPage() {
 
   return (
     <div dir="rtl" className="min-h-screen bg-[#f6f1e7] dark:bg-[#0a141f] text-ocean-900 dark:text-white">
-      <div className="max-w-3xl mx-auto p-4 sm:p-6 space-y-6">
+      <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
         {/* الهيدر: هوية التاجر + خروج */}
         <header className="rounded-3xl bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] shadow-sm p-4 sm:p-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -160,9 +159,10 @@ export default function PartnersDashboardPage() {
               </div>
             </section>
 
-            {/* العروض */}
-            <section className="space-y-6" aria-label="العروض">
-              <h2 className="font-black text-base sm:text-lg px-1">عروضك</h2>
+            {/* العروض — عمودين على الشاشات الكبيرة عشان نستغل المساحة */}
+            <section aria-label="العروض">
+              <h2 className="font-black text-base sm:text-lg px-1 mb-4">عروضك</h2>
+              <div className="grid gap-6 lg:grid-cols-2 items-start">
 
               {offers.map((offer) => {
                 const lastClaim = offer.stats.recent[0];
@@ -294,46 +294,23 @@ export default function PartnersDashboardPage() {
                       </div>
                     )}
 
-                    {/* 4) العملاء اللي حصلوا على العرض */}
+                    {/* 4) العملاء — في صفحة لوحدها */}
                     <div className="px-5 sm:px-6 pb-5 sm:pb-6">
                       <div className="border-t border-sand-200 dark:border-[#1d2d3e] pt-4">
-                        <h4 className="flex items-center gap-1.5 font-black text-sm mb-2">
-                          <Users className="w-4 h-4 text-ocean-700/60 dark:text-white/50" />
-                          العملاء اللي حصلوا على العرض
-                        </h4>
-                        {offer.stats.recent.length === 0 ? (
-                          <p className="text-xs font-bold text-ocean-700/50 dark:text-white/40 py-2">
-                            لسه محدش طالب بالعرض ده.
-                          </p>
-                        ) : (
-                          <ul className="divide-y divide-sand-100 dark:divide-[#1d2d3e]">
-                            {offer.stats.recent.map((c, i) => (
-                              <li key={i} className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0">
-                                <div className="min-w-0">
-                                  <p className="text-xs sm:text-sm font-black truncate">{c.customer_name || '—'}</p>
-                                  {c.email && (
-                                    <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50 truncate mt-0.5" dir="ltr" style={{ textAlign: 'right' }}>
-                                      {c.email}
-                                    </p>
-                                  )}
-                                  <p className="text-[11px] font-bold text-ocean-700/60 dark:text-white/50 mt-0.5">
-                                    زيارة رقم {c.visit_number} • خصم {c.discount_applied}%{c.free_hour ? ' + ساعة' : ''}
-                                  </p>
-                                </div>
-                                <span className="shrink-0 text-[11px] font-bold text-ocean-700/50 dark:text-white/40 whitespace-nowrap">
-                                  {c.claimed_at
-                                    ? new Date(c.claimed_at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' })
-                                    : ''}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => router.push(`/partners/offers/${offer.id}/claims`)}
+                          className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-teal2-600 hover:bg-teal2-500 text-white font-black text-sm px-4 py-3 shadow-sm transition active:scale-[0.98]"
+                        >
+                          <Users className="w-4 h-4" />
+                          <span>العملاء اللي حصلوا على العرض ({offer.stats.total})</span>
+                        </button>
                       </div>
                     </div>
                   </article>
                 );
               })}
+              </div>
             </section>
           </>
         )}
