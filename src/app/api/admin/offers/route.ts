@@ -23,6 +23,7 @@ function validateOffer(body: any): { ok: true; value: {
   tiers: TierInput[];
   place_id: string | null;
   is_active: boolean;
+  claim_cooldown_hours: number;
 } } | { ok: false; message: string } {
   const merchant_name = typeof body?.merchant_name === 'string' ? body.merchant_name.trim() : '';
   const title_ar = typeof body?.title_ar === 'string' ? body.title_ar.trim() : '';
@@ -66,7 +67,11 @@ function validateOffer(body: any): { ok: true; value: {
       ? body.place_id.trim()
       : null;
   const is_active = body?.is_active !== false;
-  return { ok: true, value: { merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active } };
+  const claim_cooldown_hours =
+    typeof body?.claim_cooldown_hours === 'number' && Number.isFinite(body.claim_cooldown_hours)
+      ? Math.max(0, Math.min(720, Math.floor(body.claim_cooldown_hours)))
+      : 0;
+  return { ok: true, value: { merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active, claim_cooldown_hours } };
 }
 
 async function assertAdmin() {
@@ -114,7 +119,7 @@ export async function GET(req: Request) {
     try {
       let rowsQuery = supabase
         .from('offers')
-        .select('id, merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active, created_at, updated_at')
+        .select('id, merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active, claim_cooldown_hours, created_at, updated_at')
         .order('created_at', { ascending: false })
         .limit(100);
       if (activeFilter !== null) rowsQuery = rowsQuery.eq('is_active', activeFilter);
@@ -167,6 +172,7 @@ export async function GET(req: Request) {
         place_id: r.place_id,
         place_name: r.place_id ? placesById[r.place_id] ?? null : null,
         is_active: r.is_active,
+        claim_cooldown_hours: r.claim_cooldown_hours ?? 0,
         claims_count: claimsCount[r.id] || 0,
         created_at: r.created_at,
         updated_at: r.updated_at,
@@ -217,7 +223,7 @@ export async function POST(req: Request) {
     const { data, error } = await supabase
       .from('offers')
       .insert(validated.value)
-      .select('id, merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active, created_at')
+      .select('id, merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active, claim_cooldown_hours, created_at')
       .single();
 
     if (error) {
@@ -254,11 +260,11 @@ export async function PATCH(req: Request) {
     if (has('is_active')) {
       patch.is_active = body.is_active === true;
     }
-    if (has('merchant_name') || has('title_ar') || has('description_ar') || has('discount_percent') || has('tiers') || has('place_id')) {
+    if (has('merchant_name') || has('title_ar') || has('description_ar') || has('discount_percent') || has('tiers') || has('place_id') || has('claim_cooldown_hours')) {
       // Any content field present → validate the full content set.
       const currentRes = await supabase
         .from('offers')
-        .select('merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active')
+        .select('merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active, claim_cooldown_hours')
         .eq('id', id)
         .maybeSingle();
       if (currentRes.error || !currentRes.data) {
@@ -287,7 +293,7 @@ export async function PATCH(req: Request) {
       .from('offers')
       .update({ ...patch, updated_at: new Date().toISOString() })
       .eq('id', id)
-      .select('id, merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active, created_at, updated_at')
+      .select('id, merchant_name, title_ar, description_ar, discount_percent, tiers, place_id, is_active, claim_cooldown_hours, created_at, updated_at')
       .maybeSingle();
 
     if (error) {

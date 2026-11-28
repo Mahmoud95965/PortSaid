@@ -2,8 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { X, Camera, Check, AlertTriangle, QrCode, MapPin } from 'lucide-react';
-import { parseOfferScanPayload } from '@/lib/offers';
+import { X, Camera, Check, AlertTriangle, QrCode, MapPin, Clock } from 'lucide-react';
+import { parseOfferScanPayload, formatNextClaimArabic } from '@/lib/offers';
 
 interface OfferTier {
   label: string;
@@ -118,7 +118,11 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
       });
       const data = await res.json();
       if (res.ok && data.ok) {
-        setClaim(data.claim);
+        setClaim({
+          ...data.claim,
+          already_claimed_today: !!data.already_claimed_today,
+          next_claim_at: data.next_claim_at ?? null,
+        });
         setPhase('done');
       } else {
         setPhase('error');
@@ -251,7 +255,33 @@ export const OfferScannerModal: React.FC<OfferScannerModalProps> = ({ offer, onC
             </div>
           )}
 
-          {phase === 'done' && claim && (
+          {phase === 'done' && claim && claim.already_claimed_today && (
+            <div className="rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-5 text-center space-y-2">
+              <span className="w-12 h-12 rounded-full bg-amber-500 text-white grid place-items-center mx-auto">
+                <Clock className="w-6 h-6" />
+              </span>
+              <p className="font-black text-base text-amber-700 dark:text-amber-300">
+                حصلت على العرض ده بالفعل
+              </p>
+              <p className="text-xs sm:text-sm font-bold text-ocean-700 dark:text-white/80">
+                خصمك النهاردة كان {claim.discount}%{claim.free_hour ? ' + ساعة مجانية' : ''} — {claim.tier_label}
+              </p>
+              {claim.next_claim_at && (
+                <p className="text-xs sm:text-sm font-bold text-ocean-700 dark:text-white/80">
+                  تقدر تستخدم العرض تاني {formatNextClaimArabic(claim.next_claim_at)}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="mt-1 px-5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm"
+              >
+                تمام
+              </button>
+            </div>
+          )}
+
+          {phase === 'done' && claim && !claim.already_claimed_today && (
             <div className="rounded-2xl bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800 p-5 text-center space-y-2">
               <span className="w-12 h-12 rounded-full bg-teal2-600 text-white grid place-items-center mx-auto">
                 <Check className="w-6 h-6" />

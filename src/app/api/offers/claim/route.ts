@@ -81,7 +81,7 @@ export async function POST(req: Request) {
 
     const offerRes = await supabase
       .from('offers')
-      .select('id, merchant_name, title_ar, tiers, place_id, is_active')
+      .select('id, merchant_name, title_ar, tiers, place_id, is_active, claim_cooldown_hours')
       .eq('id', offer_id)
       .maybeSingle();
     if (offerRes.error || !offerRes.data) {
@@ -123,6 +123,41 @@ export async function POST(req: Request) {
     }
 
     const device_hash = createHash('sha256').update(device_id).digest('hex');
+
+    // Daily rule (per-offer): if this offer has a cooldown (e.g. 24h
+    // for الفلسطيني), a device that claimed within the window is told
+    // it already got the offer — and exactly when it can claim again.
+    const cooldownHours = Number(offer.claim_cooldown_hours) || 0;
+    if (cooldownHours > 0) {
+      const since = new Date(Date.now() - cooldownHours * 3600 * 1000).toISOString();
+      const lastRes = await supabase
+        .from('offer_claims')
+        .select('id, tier_index, discount_applied, free_hour, claimed_at')
+        .eq('offer_id', offer_id)
+        .eq('device_hash', device_hash)
+        .gte('claimed_at', since)
+        .order('claimed_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!lastRes.error && lastRes.data) {
+        const r = lastRes.data;
+        const tier = tiers[r.tier_index] ?? tiers[0];
+        const next_claim_at = new Date(
+          new Date(r.claimed_at).getTime() + cooldownHours * 3600 * 1000
+        ).toISOString();
+        return NextResponse.json({
+          ok: true,
+          already_claimed_today: true,
+          next_claim_at,
+          claim: {
+            tier_index: r.tier_index,
+            tier_label: tier?.label ?? '',
+            discount: r.discount_applied,
+            free_hour: r.free_hour,
+          },
+        });
+      }
+    }
 
     // 10-minute cooldown: same device + same offer → return the earlier claim.
     const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();

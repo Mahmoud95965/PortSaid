@@ -136,6 +136,7 @@ export const AdminDashboard: React.FC = () => {
     discount_percent: number | '';
     place_id: string;
     is_active: boolean;
+    claim_cooldown_hours: number | '';
     tiers: OfferTierForm[];
   };
   const emptyTier = (): OfferTierForm => ({ label: '', discount: '', free_hour: false, requires_photo: false });
@@ -146,6 +147,7 @@ export const AdminDashboard: React.FC = () => {
     discount_percent: '',
     place_id: '',
     is_active: true,
+    claim_cooldown_hours: '',
     tiers: [emptyTier()],
   });
 
@@ -222,6 +224,8 @@ export const AdminDashboard: React.FC = () => {
       title_ar: editingOffer.title_ar.trim(),
       description_ar: editingOffer.description_ar.trim() || null,
       discount_percent: discount,
+      claim_cooldown_hours:
+        typeof editingOffer.claim_cooldown_hours === 'number' ? editingOffer.claim_cooldown_hours : 0,
       place_id: editingOffer.place_id || null,
       is_active: editingOffer.is_active,
       tiers: tiers.map((t) => ({
@@ -1548,6 +1552,27 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold mb-1">مسموح بالمطالبة مرة كل كام ساعة؟ (0 = من غير حد يومي)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={720}
+                        value={editingOffer.claim_cooldown_hours}
+                        onChange={(e) =>
+                          setEditingOffer({
+                            ...editingOffer,
+                            claim_cooldown_hours: e.target.value === '' ? '' : Math.max(0, Number(e.target.value)),
+                          })
+                        }
+                        placeholder="0"
+                        className="ps-input"
+                      />
+                      <p className="text-[11px] text-slate-500 mt-1">مثال: 24 = مرة واحدة في اليوم (الفلسطيني). 0 = العميل يقدر يطالب في أي وقت.</p>
+                    </div>
+                  </div>
+
                   <label className="flex items-center gap-2 text-sm font-bold cursor-pointer w-fit">
                     <input
                       type="checkbox"
@@ -1753,6 +1778,7 @@ export const AdminDashboard: React.FC = () => {
                               title_ar: o.title_ar || '',
                               description_ar: o.description_ar || '',
                               discount_percent: typeof o.discount_percent === 'number' ? o.discount_percent : '',
+                              claim_cooldown_hours: typeof o.claim_cooldown_hours === 'number' ? o.claim_cooldown_hours : 0,
                               place_id: o.place_id || '',
                               is_active: o.is_active !== false,
                               tiers: Array.isArray(o.tiers) && o.tiers.length > 0

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Percent, Clock, Camera, Store, ArrowLeft, QrCode, ChevronLeft } from 'lucide-react';
 import { OfferScannerModal } from '@/components/OfferScannerModal';
+import { formatCooldownArabic, formatNextClaimArabic } from '@/lib/offers';
 
 interface OfferTier {
   label: string;
@@ -19,6 +20,7 @@ interface Offer {
   discount_percent: number;
   tiers: OfferTier[];
   place_id: string | null;
+  claim_cooldown_hours: number;
   created_at: string | null;
 }
 
@@ -153,6 +155,12 @@ export const OffersView: React.FC<OffersViewProps> = ({ onBack, onSelectPlace })
                     {selectedOffer.description_ar}
                   </p>
                 )}
+                {selectedOffer.claim_cooldown_hours > 0 && (
+                  <p className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] px-2.5 py-1 text-[11px] font-black text-ocean-700 dark:text-white/80 mt-2">
+                    <Clock className="w-3 h-3" />
+                    <span>تقدر تحصل على العرض {formatCooldownArabic(selectedOffer.claim_cooldown_hours)}</span>
+                  </p>
+                )}
               </div>
               {selectedOffer.discount_percent > 0 && (
                 <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-3 py-1 text-xs font-black">
@@ -217,6 +225,12 @@ export const OffersView: React.FC<OffersViewProps> = ({ onBack, onSelectPlace })
                   {offer.discount_percent > 0 && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-2.5 py-1 text-[11px] font-black">
                       <span>حتى {offer.discount_percent}%</span>
+                    </span>
+                  )}
+                  {offer.claim_cooldown_hours > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] px-2 py-0.5 text-[10px] font-black text-ocean-700 dark:text-white/70">
+                      <Clock className="w-3 h-3" />
+                      <span>{formatCooldownArabic(offer.claim_cooldown_hours)}</span>
                     </span>
                   )}
                   <span className="inline-flex items-center gap-0.5 text-[11px] font-black text-teal2-700 dark:text-teal2-300">

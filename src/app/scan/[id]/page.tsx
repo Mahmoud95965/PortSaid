@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { QrCode, Percent, Clock, Camera, Check, AlertTriangle, MapPin, ArrowLeft } from 'lucide-react';
+import { formatCooldownArabic, formatNextClaimArabic } from '@/lib/offers';
 
 interface OfferTier {
   label: string;
@@ -19,6 +20,7 @@ interface Offer {
   discount_percent: number;
   tiers: OfferTier[];
   place_id: string | null;
+  claim_cooldown_hours: number;
 }
 
 function getDeviceId(): string {
@@ -115,7 +117,11 @@ export default function ScanOfferPage() {
       });
       const data = await res.json();
       if (res.ok && data.ok) {
-        setClaim(data.claim);
+        setClaim({
+          ...data.claim,
+          already_claimed_today: !!data.already_claimed_today,
+          next_claim_at: data.next_claim_at ?? null,
+        });
         setPhase('done');
       } else {
         setPhase('error');
@@ -161,6 +167,12 @@ export default function ScanOfferPage() {
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-3 py-1 text-xs font-black">
                   <Percent className="w-3.5 h-3.5" />
                   <span>خصم حتى {offer.discount_percent}%</span>
+                </span>
+              )}
+              {offer.claim_cooldown_hours > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#0c1622] border border-sand-200 dark:border-[#1d2d3e] px-3 py-1 text-xs font-black text-ocean-700 dark:text-white/80">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>تقدر تحصل على العرض {formatCooldownArabic(offer.claim_cooldown_hours)}</span>
                 </span>
               )}
 
@@ -233,7 +245,26 @@ export default function ScanOfferPage() {
                 </div>
               )}
 
-              {phase === 'done' && claim && (
+              {phase === 'done' && claim && claim.already_claimed_today && (
+                <div className="rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-5 text-center space-y-2">
+                  <span className="w-12 h-12 rounded-full bg-amber-500 text-white grid place-items-center mx-auto">
+                    <Clock className="w-6 h-6" />
+                  </span>
+                  <p className="font-black text-base text-amber-700 dark:text-amber-300">
+                    حصلت على العرض ده بالفعل
+                  </p>
+                  <p className="text-xs sm:text-sm font-bold text-ocean-700 dark:text-white/80">
+                    خصمك النهاردة كان {claim.discount}%{claim.free_hour ? ' + ساعة مجانية' : ''} — {claim.tier_label}
+                  </p>
+                  {claim.next_claim_at && (
+                    <p className="text-xs sm:text-sm font-bold text-ocean-700 dark:text-white/80">
+                      تقدر تستخدم العرض تاني {formatNextClaimArabic(claim.next_claim_at)}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {phase === 'done' && claim && !claim.already_claimed_today && (
                 <div className="rounded-2xl bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800 p-5 text-center space-y-2">
                   <span className="w-12 h-12 rounded-full bg-teal2-600 text-white grid place-items-center mx-auto">
                     <Check className="w-6 h-6" />
