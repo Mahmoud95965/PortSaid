@@ -48,6 +48,13 @@ export default function ScanOfferPage() {
   const [phase, setPhase] = useState<'idle' | 'claiming' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
   const [claim, setClaim] = useState<any>(null);
+  const [customerName, setCustomerName] = useState<string>(() => {
+    try {
+      return localStorage.getItem('ps_customer_name') || '';
+    } catch {
+      return '';
+    }
+  });
 
   useEffect(() => {
     if (!offerId) {
@@ -67,6 +74,15 @@ export default function ScanOfferPage() {
 
   const handleClaim = async () => {
     if (!offer) return;
+    const cleanName = (customerName || '').trim();
+    if (!cleanName) {
+      setPhase('error');
+      setMessage('اكتب اسمك عشان التاجر يتأكد منك في المحل.');
+      return;
+    }
+    try {
+      localStorage.setItem('ps_customer_name', cleanName);
+    } catch {}
     setPhase('claiming');
     setMessage('جارٍ تسجيل زيارتك…');
 
@@ -93,6 +109,7 @@ export default function ScanOfferPage() {
         body: JSON.stringify({
           offer_id: offer.id,
           device_id: getDeviceId(),
+          customer_name: cleanName,
           ...(latitude !== null ? { latitude, longitude } : {}),
         }),
       });
@@ -181,10 +198,22 @@ export default function ScanOfferPage() {
 
               {phase === 'idle' && (
                 <div className="space-y-2">
+                  <div>
+                    <label className="block text-xs font-bold mb-1">اسمك (التاجر هيشوف الاسم ده بس عشان يتأكد منك في المحل)</label>
+                    <input
+                      type="text"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="اكتب اسمك"
+                      maxLength={100}
+                      className="w-full rounded-2xl border border-sand-200 dark:border-[#1d2d3e] bg-white dark:bg-[#0c1622] px-3 py-2.5 text-sm font-bold outline-none focus:border-teal2-500"
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={handleClaim}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-amber-400 via-amber-500 to-orange-500 text-[#3d2a06] text-sm font-black px-4 py-3 shadow-md hover:brightness-110 transition active:scale-[0.98]"
+                    disabled={!customerName.trim()}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-amber-400 via-amber-500 to-orange-500 text-[#3d2a06] text-sm font-black px-4 py-3 shadow-md hover:brightness-110 transition active:scale-[0.98] disabled:opacity-50"
                   >
                     <QrCode className="w-5 h-5" />
                     <span>سجّل زيارتي واحصل على العرض</span>

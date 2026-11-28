@@ -140,6 +140,23 @@ export async function GET(req: Request) {
         }
       }
 
+      // Claims count per offer (admin sees how many visits each offer got).
+      let claimsCount: Record<string, number> = {};
+      try {
+        const ids = rows.map((r: any) => r.id);
+        if (ids.length > 0) {
+          const claimsRes = await supabase
+            .from('offer_claims')
+            .select('offer_id')
+            .in('offer_id', ids);
+          if (!claimsRes.error && Array.isArray(claimsRes.data)) {
+            for (const c of claimsRes.data) {
+              claimsCount[c.offer_id] = (claimsCount[c.offer_id] || 0) + 1;
+            }
+          }
+        }
+      } catch {}
+
       const offers = rows.map((r: any) => ({
         id: r.id,
         merchant_name: r.merchant_name,
@@ -150,6 +167,7 @@ export async function GET(req: Request) {
         place_id: r.place_id,
         place_name: r.place_id ? placesById[r.place_id] ?? null : null,
         is_active: r.is_active,
+        claims_count: claimsCount[r.id] || 0,
         created_at: r.created_at,
         updated_at: r.updated_at,
       }));
