@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { motion, AnimatePresence, Variants } from 'framer-motion';
-import { Waves, ChevronRight, ChevronLeft, Sparkles, MapPin } from 'lucide-react';
+import { Waves, ChevronRight, ChevronLeft, Sparkles, MapPin, Percent } from 'lucide-react';
 
 const HERO_IMAGES = [
   { src: '/assets/port-said/hero-01.webp', title: 'ممشى ديليسبس وقناة السويس' },
@@ -11,10 +11,51 @@ const HERO_IMAGES = [
   { src: '/assets/port-said/hero-03.webp', title: 'الحي الإفرنجي والعمارة التاريخية' },
 ];
 
-export const HeroBanner: React.FC = () => {
+interface HeroOffer {
+  id: string;
+  merchant_name: string;
+  discount_percent: number;
+}
+
+interface HeroBannerProps {
+  onNavigate?: (view: string) => void;
+}
+
+export const HeroBanner: React.FC<HeroBannerProps> = ({ onNavigate }) => {
   const { user } = useAuth();
   const [idx, setIdx] = useState(0);
   const [direction, setDirection] = useState(1);
+  const [offers, setOffers] = useState<HeroOffer[]>([]);
+  const [offerIdx, setOfferIdx] = useState(0);
+
+  // أحدث العروض النشطة — الشريط الذهبي بيظهر بس لما يكون فيه عروض فعلاً.
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/offers')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.offers)) {
+          setOffers(
+            data.offers.slice(0, 3).map((o: any) => ({
+              id: o.id,
+              merchant_name: o.merchant_name ?? '',
+              discount_percent: Number(o.discount_percent) || 0,
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // تدوير العرض المعروض كل 5 ثواني لما يكون فيه أكتر من عرض.
+  useEffect(() => {
+    if (offers.length < 2) return;
+    const t = setInterval(() => setOfferIdx((p) => (p + 1) % offers.length), 5000);
+    return () => clearInterval(t);
+  }, [offers.length]);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -109,13 +150,41 @@ export const HeroBanner: React.FC = () => {
               <span>{HERO_IMAGES[idx].title}</span>
             </span>
           </div>
+
+          {/* شريط العروض الجديدة — بيظهر بس لما يكون فيه عروض نشطة */}
+          {offers.length > 0 && (
+            <div className="mt-3 sm:mt-4">
+              <AnimatePresence mode="wait">
+                <motion.button
+                  key={offers[offerIdx].id}
+                  onClick={() => onNavigate?.('offers')}
+                  type="button"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.3 }}
+                  className="group inline-flex items-center gap-2 rounded-2xl bg-gradient-to-l from-amber-400 via-amber-500 to-orange-500 text-[#3d2a06] pl-2 pr-3 py-2 shadow-lg shadow-amber-950/30 hover:brightness-110 active:scale-[0.98] transition"
+                >
+                  <span className="inline-flex items-center gap-1 bg-white/25 rounded-xl px-2 py-1 text-[10px] min-[400px]:text-[11px] font-black">
+                    <Percent className="w-3 h-3" />
+                    <span>عرض جديد</span>
+                  </span>
+                  <span className="text-[11px] min-[400px]:text-xs sm:text-sm font-black leading-tight">
+                    {offers[offerIdx].merchant_name}
+                    {offers[offerIdx].discount_percent > 0 &&
+                      ` — خصم حتى ${offers[offerIdx].discount_percent}%`}
+                  </span>
+                  <ChevronLeft className="w-4 h-4 shrink-0 transition-transform group-hover:-translate-x-0.5" />
+                </motion.button>
+              </AnimatePresence>
+            </div>
+          )}
         </div>
 
         {/* Slide Indicators and Controls */}
         <div className="absolute bottom-3 sm:bottom-4 left-4 right-4 flex items-center justify-between z-20">
-          {/* Dots — شريط أصفر واحد ينزلق بنعومة فوق 3 نقاط ثابتة،
-              بدل ما النقطة النشطة تكبر فجأة في مكانها */}
-          <div dir="ltr" className="relative flex items-center gap-1.5">
+          {/* Dots */}
+          <div className="flex items-center gap-1.5">
             {HERO_IMAGES.map((_, i) => (
               <button
                 key={i}
@@ -124,16 +193,11 @@ export const HeroBanner: React.FC = () => {
                   setIdx(i);
                 }}
                 aria-label={`شريحة ${i + 1}`}
-                className="h-1.5 w-1.5 rounded-full bg-white/40 transition-colors hover:bg-white/70"
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  i === idx ? 'w-6 bg-sand-400' : 'w-1.5 bg-white/40 hover:bg-white/70'
+                }`}
               />
             ))}
-            <motion.span
-              aria-hidden="true"
-              className="absolute top-0 left-0 h-1.5 w-6 rounded-full bg-sand-400"
-              initial={false}
-              animate={{ x: idx * 12 - 9 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-            />
           </div>
 
           {/* Arrows */}

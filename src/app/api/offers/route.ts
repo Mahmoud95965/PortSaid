@@ -3,6 +3,11 @@ import { getSupabaseServer } from '@/lib/supabase/server';
 
 export const runtime = 'nodejs';
 
+// مهم: لازم dynamic — من غيره Next بيعتبر الـ GET ده static وبيحفظ
+// الرد من وقت الـ build. لو الجدول ماكانش موجود لسه وقت الـ build،
+///api/offers هيفضل يرجع قائمة فاضية حتى بعد ما العروض تتضاف.
+export const dynamic = 'force-dynamic';
+
 /**
  * GET /api/offers — public list of active merchant offers.
  *
