@@ -319,7 +319,7 @@ export default function HomePage() {
               exit="exit"
               className="space-y-4 sm:space-y-6"
             >
-              <HeroBanner />
+              <HeroBanner onNavigate={handleNavigate} />
 
               {/* Modern Glass Quick Discovery Bar (Native Optimized Touch Response) */}
               <div className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto py-1 scrollbar-none">

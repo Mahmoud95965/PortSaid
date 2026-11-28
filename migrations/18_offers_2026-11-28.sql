@@ -19,7 +19,9 @@
 
 CREATE TABLE IF NOT EXISTS public.offers (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  place_id UUID REFERENCES public.places(id) ON DELETE SET NULL,
+  -- ملحوظة: places.id من نوع TEXT في قاعدة البيانات الحية (مش UUID زي
+  -- ما migration 01 بتقول — والـ RPCs الحية نفسها بتاخد p_place_id TEXT).
+  place_id TEXT REFERENCES public.places(id) ON DELETE SET NULL,
   merchant_name TEXT NOT NULL,
   title_ar TEXT NOT NULL,
   discount_percent INT NOT NULL DEFAULT 0 CHECK (discount_percent >= 0 AND discount_percent <= 100),
