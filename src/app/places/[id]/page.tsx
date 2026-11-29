@@ -1,11 +1,17 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { headers } from 'next/headers';
 import { getSupabaseServer } from '@/lib/supabase/server';
 import { CATS } from '@/lib/constants';
 import { PLACE_MENUS, getPlaceHeroPhoto } from '@/lib/placeExtras';
 
 export const dynamic = 'force-dynamic';
+// ⚠️ درس 29 Nov 2026: `force-dynamic` لوحده ما كانش كفاية — صفحة +90 فضلت
+// تعرض إحداثيات ورابط اتجاهات قديمين بعد تحديث قاعدة البيانات، يعني الـ build
+// كان بيحفظ نسخة static من الصفحة. `revalidate = 0` + قراءة الـ headers
+// (Dynamic API) بيمنعوا الـ prerender تماماً — نفس إصلاح /api/offers.
+export const revalidate = 0;
 
 const SITE_URL = 'https://www.port-said-hub.site';
 
@@ -128,6 +134,9 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
  * المطالبة بالعرض).
  */
 export default async function PublicPlacePage({ params }: { params: { id: string } }) {
+  // قراءة الـ headers بتخلي الصفحة dynamic بالضرورة — من غيرها الـ build
+  // بيحفظ نسخة static (شوف التعليق فوق).
+  void headers();
   const { place, offers, reviews } = await loadPlace(params.id);
   if (!place) notFound();
 

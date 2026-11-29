@@ -1,9 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import { getSupabaseServer } from '@/lib/supabase/server';
 import { CATS } from '@/lib/constants';
 
 export const dynamic = 'force-dynamic';
+// ⚠️ درس 29 Nov 2026: `force-dynamic` لوحده ما كانش كفاية — صفحات الأماكن
+// فضلت تعرض بيانات قديمة بعد تحديث قاعدة البيانات، يعني الـ build كان بيحفظ
+// نسخة static. `revalidate = 0` + قراءة الـ headers (Dynamic API) بيمنعوا
+// الـ prerender تماماً — نفس إصلاح /api/offers وصفحة المكان.
+export const revalidate = 0;
 
 export const metadata: Metadata = {
   title: 'كل الأماكن في بورسعيد | Port Said Hub',
@@ -49,6 +55,9 @@ async function loadPlaces(): Promise<PublicPlace[]> {
  * (التقييمات، العروض، المطالبة بالخصم).
  */
 export default async function PublicPlacesPage() {
+  // قراءة الـ headers بتخلي الصفحة dynamic بالضرورة — من غيرها الـ build
+  // بيحفظ نسخة static (شوف التعليق فوق).
+  void headers();
   const places = await loadPlaces();
   const groups = new Map<string, PublicPlace[]>();
   for (const p of places) {
