@@ -533,21 +533,21 @@ export const PlaceDetail: React.FC<PlaceDetailProps> = ({ place, onBack, onViewO
         {/* Primary Action Buttons */}
         <div className="pt-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <a
-            href={`/map?place=${place.id}`}
-            className="py-2.5 px-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black transition flex items-center justify-center gap-1.5 shadow-xs"
-          >
-            <MapIcon className="w-4 h-4" />
-            <span>عرض على الخريطة التفاعلية</span>
-          </a>
-
-          <a
             href={place.maps_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.n + ' بورسعيد')}`}
             target="_blank"
             rel="noopener noreferrer"
+            className="py-2.5 px-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black transition flex items-center justify-center gap-1.5 shadow-xs"
+          >
+            <ExternalLink className="w-4 h-4" />
+            <span>الاتجاهات عبر Google Maps</span>
+          </a>
+
+          <a
+            href={`/map?place=${place.id}`}
             className="py-2.5 px-3 rounded-2xl bg-slate-100 dark:bg-[#152332] text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-[#1d2d3e] text-xs font-bold transition flex items-center justify-center gap-1.5"
           >
-            <ExternalLink className="w-4 h-4 text-slate-500" />
-            <span>الاتجاهات عبر Google Maps</span>
+            <MapIcon className="w-4 h-4 text-slate-500" />
+            <span>عرض على الخريطة التفاعلية</span>
           </a>
 
           <a
