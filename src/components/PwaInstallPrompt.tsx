@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Download, X, Smartphone, Share, PlusSquare, Sparkles } from 'lucide-react';
+import { Download, X, Share, PlusSquare, MoreVertical } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -14,6 +14,7 @@ const STORAGE_KEY = 'ps_pwa_dismissed_until';
 export const PwaInstallPrompt: React.FC = () => {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
 
@@ -46,47 +47,51 @@ export const PwaInstallPrompt: React.FC = () => {
       }
     } catch (e) {}
 
-    // 4. Detect iOS Safari
+    // 4. Detect iOS (any browser — all iOS browsers install via the share menu)
     const ua = window.navigator.userAgent.toLowerCase();
     const isIOSDevice = /iphone|ipad|ipod/.test(ua) && !(window as any).MSStream;
-    const isSafari = ua.includes('safari') && !ua.includes('crios') && !ua.includes('fxios') && !ua.includes('chrome');
+    setIsIOS(isIOSDevice);
 
-    if (isIOSDevice && isSafari) {
-      setIsIOS(true);
-      // Show gentle prompt after 2 seconds on iOS
-      const timer = setTimeout(() => setShowPrompt(true), 2500);
-      return () => clearTimeout(timer);
-    }
-
-    // 5. Handle standard BeforeInstallPrompt event (Chrome, Edge, Android)
+    // 5. Capture the native install prompt when the browser offers it
+    // (Chrome / Edge). Other browsers simply don't fire this event —
+    // the banner still shows, and the button opens manual instructions.
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      // Show prompt after brief delay for smooth UX
-      setTimeout(() => {
-        setShowPrompt(true);
-      }, 1500);
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
 
+    const handleInstalled = () => setIsStandalone(true);
+    window.addEventListener('appinstalled', handleInstalled);
+
+    // 6. Show the banner to everyone (not installed, not snoozed) after 2s
+    const timer = setTimeout(() => setShowPrompt(true), 2000);
+
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+      clearTimeout(timer);
     };
   }, []);
 
   const handleInstallClick = async () => {
-    if (!deferredPrompt) return;
-    try {
-      await deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      if (choice.outcome === 'accepted') {
-        setShowPrompt(false);
+    if (deferredPrompt) {
+      try {
+        await deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          setShowPrompt(false);
+        }
+        setDeferredPrompt(null);
+      } catch (err) {
+        console.warn('Install prompt error:', err);
       }
-      setDeferredPrompt(null);
-    } catch (err) {
-      console.warn('Install prompt error:', err);
+      return;
     }
+    // No native prompt (Firefox, in-app browsers, iOS, missed event):
+    // show the manual "add to home screen" steps instead of nothing.
+    setShowHelp((v) => !v);
   };
 
   const handleDismiss = () => {
@@ -109,88 +114,62 @@ export const PwaInstallPrompt: React.FC = () => {
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 50, scale: 0.95 }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
-        className="fixed bottom-4 sm:bottom-6 inset-x-3 sm:inset-x-auto sm:left-6 sm:max-w-md z-50 hardware-accel"
+        className="fixed bottom-4 sm:bottom-6 inset-x-3 sm:inset-x-auto sm:left-6 sm:max-w-sm z-50 hardware-accel"
         dir="rtl"
       >
-        <div className="rounded-3xl bg-white/95 dark:bg-[#0c1624]/95 backdrop-blur-xl border border-sand-300 dark:border-[#22354c] p-4 sm:p-5 shadow-2xl space-y-3.5 text-ocean-900 dark:text-white">
-          {/* Header */}
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-ocean-700 to-teal2-700 p-2 text-white shadow-md grid place-items-center shrink-0">
-                <img
-                  src="/assets/logo/icon-192.png"
-                  alt="Port Said Hub"
-                  className="w-full h-full object-contain drop-shadow"
-                />
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-black text-sm sm:text-base">تثبيت تطبيق Port Said Hub</span>
-                  <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-black">
-                    PWA
-                  </span>
-                </div>
-                <p className="text-[11px] sm:text-xs text-ocean-700/70 dark:text-slate-300 font-medium">
-                  احصل على تجربة سريعة وتصفح مباشر بلمسة واحدة
-                </p>
-              </div>
+        <div className="rounded-2xl bg-white/95 dark:bg-[#0c1624]/95 backdrop-blur-xl border border-sand-300 dark:border-[#22354c] shadow-2xl overflow-hidden">
+          <div className="flex items-center gap-3 p-3.5">
+            <img
+              src="/assets/logo/icon-192.png"
+              alt="Port Said Hub"
+              className="w-11 h-11 rounded-xl shrink-0"
+            />
+            <div className="flex-1 min-w-0">
+              <p className="font-black text-sm text-ocean-900 dark:text-white leading-snug">
+                ثبّت تطبيق Port Said Hub
+              </p>
+              <p className="text-xs text-ocean-700/70 dark:text-slate-300 leading-relaxed">
+                تصفح أسرع، والوصول الفوري لدليل بورسعيد بدون متصفح.
+              </p>
             </div>
-
             <button
               onClick={handleDismiss}
               type="button"
-              className="p-1 text-ocean-600 dark:text-slate-400 hover:text-ocean-900 dark:hover:text-white transition rounded-lg"
+              className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-white transition rounded-lg shrink-0"
               aria-label="إغلاق"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Body description */}
-          {isIOS ? (
-            <div className="p-3 rounded-2xl bg-sand-100/70 dark:bg-[#162738] text-xs space-y-2 border border-sand-200 dark:border-[#22354c]">
-              <p className="font-bold text-ocean-900 dark:text-white flex items-center gap-1.5">
-                <Smartphone className="w-4 h-4 text-teal2-600 dark:text-teal2-400" />
-                <span>طريقة التثبيت على أجهزة iPhone / iPad:</span>
-              </p>
-              <ol className="list-decimal list-inside space-y-1 text-ocean-700 dark:text-slate-300 pr-1">
-                <li>
-                  اضغط على زر المشاركة <Share className="w-3.5 h-3.5 inline mx-1 text-blue-600" /> في أسفل المتصفح.
-                </li>
-                <li>
-                  اختر <strong className="text-ocean-900 dark:text-white">"إضافة إلى الشاشة الرئيسية"</strong>{' '}
-                  <PlusSquare className="w-3.5 h-3.5 inline mx-1 text-emerald-600" />.
-                </li>
-              </ol>
-            </div>
-          ) : (
-            <p className="text-xs text-ocean-700/80 dark:text-slate-300 leading-relaxed font-medium">
-              تصفح أسرع، والوصول الفوري لدليل بورسعيد بدون متصفح.
-            </p>
-          )}
-
-          {/* Action buttons */}
-          <div className="flex items-center gap-2 pt-1">
-            {!isIOS && deferredPrompt && (
-              <button
-                onClick={handleInstallClick}
-                type="button"
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-ocean-800 to-teal2-600 text-white font-black text-xs sm:text-sm shadow-md hover:brightness-110 active:scale-95 transition"
-              >
-                <Download className="w-4 h-4 text-sand-300" />
-                <span>تثبيت التطبيق الآن</span>
-              </button>
-            )}
-
+          <div className="px-3.5 pb-3.5">
             <button
-              onClick={handleDismiss}
+              onClick={handleInstallClick}
               type="button"
-              className={`${
-                isIOS || !deferredPrompt ? 'w-full' : ''
-              } px-4 py-2.5 rounded-2xl bg-sand-100 dark:bg-slate-800/80 hover:bg-sand-200 dark:hover:bg-slate-700 text-ocean-800 dark:text-slate-200 font-bold text-xs sm:text-sm transition text-center`}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-ocean-700 hover:bg-ocean-800 text-white font-bold text-sm shadow-sm active:scale-[0.98] transition"
             >
-              {isIOS ? 'حسناً، فهمت' : 'لاحقاً'}
+              <Download className="w-4 h-4" />
+              <span>{deferredPrompt ? 'تثبيت التطبيق الآن' : 'إضافة إلى الشاشة الرئيسية'}</span>
             </button>
+
+            {showHelp && (
+              <div className="mt-2.5 p-3 rounded-xl bg-sand-100/70 dark:bg-[#162738] text-xs leading-relaxed text-ocean-700 dark:text-slate-300 border border-sand-200 dark:border-[#22354c]">
+                {isIOS ? (
+                  <span>
+                    اضغط زر <Share className="w-3.5 h-3.5 inline mx-0.5 text-blue-600" />{' '}
+                    <strong className="text-ocean-900 dark:text-white">المشاركة</strong> أسفل المتصفح،
+                    ثم اختر <strong className="text-ocean-900 dark:text-white">"إضافة إلى الشاشة الرئيسية"</strong>{' '}
+                    <PlusSquare className="w-3.5 h-3.5 inline mx-0.5 text-emerald-600" />.
+                  </span>
+                ) : (
+                  <span>
+                    اضغط قائمة المتصفح <MoreVertical className="w-3.5 h-3.5 inline mx-0.5" /> ثم
+                    اختر <strong className="text-ocean-900 dark:text-white">"إضافة إلى الشاشة الرئيسية"</strong> أو{' '}
+                    <strong className="text-ocean-900 dark:text-white">"تثبيت التطبيق"</strong>.
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </motion.aside>
