@@ -165,7 +165,7 @@ export const PwaInstallPrompt: React.FC = () => {
             </div>
           ) : (
             <p className="text-xs text-ocean-700/80 dark:text-slate-300 leading-relaxed font-medium">
-              تصفح أسرع، وتوفير استهلاك البيانات، والوصول الفوري لدليل بورسعيد ومكافآتك بدون متصفح.
+              تصفح أسرع، والوصول الفوري لدليل بورسعيد بدون متصفح.
             </p>
           )}
 
