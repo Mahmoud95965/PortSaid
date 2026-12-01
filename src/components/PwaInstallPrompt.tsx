@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Download, X, Share, PlusSquare, MoreVertical } from 'lucide-react';
 
@@ -17,6 +17,23 @@ export const PwaInstallPrompt: React.FC = () => {
   const [showHelp, setShowHelp] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
+  // Ref mirror of deferredPrompt: lets the install tap wait for the native
+  // prompt even if it arrives a moment after the banner was shown.
+  const promptRef = useRef<BeforeInstallPromptEvent | null>(null);
+  const promptWaiterRef = useRef<((p: BeforeInstallPromptEvent | null) => void) | null>(null);
+
+  // Wait up to `ms` for the browser to offer its native install prompt.
+  const waitForNativePrompt = (ms: number) =>
+    new Promise<BeforeInstallPromptEvent | null>((resolve) => {
+      if (promptRef.current) return resolve(promptRef.current);
+      promptWaiterRef.current = resolve;
+      setTimeout(() => {
+        if (promptWaiterRef.current === resolve) {
+          promptWaiterRef.current = null;
+          resolve(promptRef.current);
+        }
+      }, ms);
+    });
 
   useEffect(() => {
     // 1. Register Service Worker
@@ -57,7 +74,11 @@ export const PwaInstallPrompt: React.FC = () => {
     // the banner still shows, and the button opens manual instructions.
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+      const promptEvent = e as BeforeInstallPromptEvent;
+      promptRef.current = promptEvent;
+      setDeferredPrompt(promptEvent);
+      promptWaiterRef.current?.(promptEvent);
+      promptWaiterRef.current = null;
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
@@ -76,21 +97,31 @@ export const PwaInstallPrompt: React.FC = () => {
   }, []);
 
   const handleInstallClick = async () => {
-    if (deferredPrompt) {
+    let prompt = promptRef.current;
+    // On Chrome/Edge the native prompt sometimes arrives just after load —
+    // give it a moment before falling back to manual steps. iOS and Firefox
+    // never offer a native prompt, so they go straight to the steps.
+    if (!prompt) {
+      const ua = window.navigator.userAgent.toLowerCase();
+      const isChromium = !isIOS && (/chrome/.test(ua) || /edg/.test(ua));
+      if (isChromium) prompt = await waitForNativePrompt(1500);
+    }
+    if (prompt) {
       try {
-        await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
+        await prompt.prompt();
+        const choice = await prompt.userChoice;
         if (choice.outcome === 'accepted') {
           setShowPrompt(false);
         }
+        promptRef.current = null;
         setDeferredPrompt(null);
       } catch (err) {
         console.warn('Install prompt error:', err);
       }
       return;
     }
-    // No native prompt (Firefox, in-app browsers, iOS, missed event):
-    // show the manual "add to home screen" steps instead of nothing.
+    // No native prompt (iOS, Firefox, in-app browsers): the browser itself
+    // forbids direct install, so show the manual "add to home screen" steps.
     setShowHelp((v) => !v);
   };
 
@@ -154,6 +185,7 @@ export const PwaInstallPrompt: React.FC = () => {
 
             {showHelp && (
               <div className="mt-2.5 p-3 rounded-xl bg-sand-100/70 dark:bg-[#162738] text-xs leading-relaxed text-ocean-700 dark:text-slate-300 border border-sand-200 dark:border-[#22354c]">
+                <p className="font-bold text-ocean-900 dark:text-white mb-1">جرّب الطريقة دي:</p>
                 {isIOS ? (
                   <span>
                     اضغط زر <Share className="w-3.5 h-3.5 inline mx-0.5 text-blue-600" />{' '}
